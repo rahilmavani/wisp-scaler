@@ -1,0 +1,18 @@
+# Start everything with: docker compose up --build   →  open http://localhost:3000
+# No keys or .env needed. Add keys to a .env file (see .env.example) to turn on AI, real calls and email.
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+    volumes:
+      - hisaab-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  hisaab-data:
