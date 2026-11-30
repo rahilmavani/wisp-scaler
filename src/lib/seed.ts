@@ -155,7 +155,7 @@ export function seed(conn: DatabaseSync): void {
       const phone = `9${String(8_100_000_000 + Math.floor(r() * 899_999_999) + i).slice(0, 9)}`;
       ids[c.name] = ins(
         "insert into customers (name, phone, email, created_at) values (?, ?, ?, ?)",
-        c.name, phone, c.email ?? null, at(120 + i, 10),
+        c.name, phone, c.email ?? null, at(200 + i, 10),
       );
     });
 
@@ -168,9 +168,18 @@ export function seed(conn: DatabaseSync): void {
       );
     };
 
-    for (let d = 90; d >= 0; d--) {
-      const weekday = new Date(istDayStart(today - d) + 6 * HOUR).getUTCDay();
-      const busy = weekday === 0 || weekday === 6 ? 1.25 : 1;
+    // Six months of trade, shaped like a real shop: weekends and the first week of the month (salary)
+    // are busier, the days before Diwali spike, business grows slowly, and every day has its own noise.
+    const diwali = istDayStart(Date.UTC(2026, 10, 8) - 5.5 * HOUR);
+    for (let d = 180; d >= 0; d--) {
+      const dayStart = istDayStart(today - d);
+      const weekday = new Date(dayStart + 6 * HOUR).getUTCDay();
+      const dateOfMonth = new Date(dayStart + 6 * HOUR).getUTCDate();
+      const toDiwali = Math.round((diwali - dayStart) / DAY);
+      const festive = toDiwali >= 0 && toDiwali <= 4 ? 1.7 - toDiwali * 0.1 : toDiwali === -1 ? 0.6 : 1;
+      const busy = (weekday === 0 ? 1.3 : weekday === 6 ? 1.2 : weekday === 2 ? 0.85 : 1)
+        * (dateOfMonth <= 5 ? 1.15 : dateOfMonth >= 25 ? 0.92 : 1)
+        * (0.88 + (180 - d) / 180 * 0.14) * festive * (0.85 + r() * 0.3);
       for (const c of CUSTOMERS) {
         const cid = ids[c.name];
         const jitter = (r() - 0.5) * 0.8;
@@ -179,7 +188,7 @@ export function seed(conn: DatabaseSync): void {
         if (c.kind === "weekly" && weekday === (cid % 7) && r() < 0.85) pay(cid, round5(c.base * (0.7 + r() * 0.6)), at(d, c.hour + jitter), "upi");
         if (c.kind === "occasional" && r() < 0.12) pay(cid, round5(c.base * (0.5 + r())), at(d, c.hour + jitter), r() < 0.7 ? "upi" : "cash");
       }
-      const walkIns = Math.round((32 + r() * 18) * busy);
+      const walkIns = Math.round((30 + r() * 12) * busy);
       for (let w = 0; w < walkIns; w++) {
         const hour = r() < 0.45 ? 7 + r() * 4 : r() < 0.75 ? 17 + r() * 4.5 : 11 + r() * 6;
         const amt = r() < 0.7 ? 10 + r() * 120 : 120 + r() * 500;
@@ -264,6 +273,20 @@ export function seed(conn: DatabaseSync): void {
     bill("Priya Caterers", [["Besan", 15], ["Fortune tel", 8], ["Poha", 10], ["Lal mirch", 6]], 2, "pending", { dueIn: 10, sentVia: "email", gst: "27AAKFP5678L1ZB" });
     bill("Simran Kaur", [["Maggi", 12], ["Good Day", 6]], 20, "cancelled");
     bill("Manoj Dubey", [["Chawal", 10], ["Toor dal", 2], ["Atta", 10]], 1, "pending", { dueIn: 7 });
+    // Older bills, almost all paid: a few regular households and two small businesses.
+    bill("Hotel Shree Krishna", hotel, 93 + (dom - 5), "paid", { recurringId: recur, sentVia: "email", dueIn: 3 });
+    bill("Hotel Shree Krishna", hotel, 123 + (dom - 5), "paid", { recurringId: recur, sentVia: "email", dueIn: 3 });
+    bill("Priya Caterers", [["Besan", 25], ["Fortune tel", 12], ["Poha", 10], ["Haldi", 2]], 56, "paid", { sentVia: "email", gst: "27AAKFP5678L1ZB" });
+    bill("Priya Caterers", [["Besan", 18], ["Fortune tel", 10], ["Lal mirch", 4]], 86, "paid", { sentVia: "email", gst: "27AAKFP5678L1ZB" });
+    bill("Bhavesh Jain", [["Atta", 10], ["Chawal", 10], ["Besan", 2]], 45, "paid");
+    bill("Bhavesh Jain", [["Atta", 10], ["Toor dal", 3], ["Cheeni", 5]], 75, "paid");
+    bill("Anil Verma", [["Fortune tel", 2], ["Chawal", 5], ["Chai patti", 1]], 38, "paid");
+    bill("Kavita Joshi", [["Atta", 10], ["Chawal", 5], ["Cheeni", 3]], 44, "paid", { sentVia: "email" });
+    bill("Nisha Khan", [["Maggi", 12], ["Parle-G", 10], ["Good Day", 6], ["Surf", 1]], 11, "paid");
+    bill("Rohit Saxena", [["Atta", 5], ["Toor dal", 2], ["Fortune tel", 1]], 6, "paid");
+    bill("Yusuf Ali", [["Chawal", 10], ["Besan", 2]], 33, "paid");
+    bill("Deepak Mishra", [["Cheeni", 10], ["Chai patti", 2], ["Parle-G", 12]], 3, "pending", { dueIn: 7 });
+    bill("Farhan Qureshi", [["Atta", 10], ["Besan", 2], ["Sabun", 4]], 19, "overdue", { dueIn: 7 });
 
     // An earlier reminder call: Kavita Joshi picked up and promised to pay today.
     const kavitaBill = conn.prepare("select id, total_paise from bills where customer_id = ? and status = 'overdue'").get(ids["Kavita Joshi"]) as { id: number; total_paise: number };
@@ -280,9 +303,20 @@ export function seed(conn: DatabaseSync): void {
       at(2, 11), at(2, 11.02),
     );
 
-    // Supplier orders: the shop owes Agarwal ₹8,450 from 12 days ago; Mehta's order is paid.
+    // Supplier orders: the shop owes Agarwal ₹8,450 from 12 days ago; everything older is paid.
+    const order = (sup: number, lines: { name: string; qty: number; unit: string; price_paise: number }[], daysAgo: number) =>
+      ins("insert into supplier_orders (supplier_id, lines, total_paise, paid, created_at) values (?, ?, ?, 1, ?)",
+        sup, JSON.stringify(lines), lines.reduce((t, l) => t + l.qty * l.price_paise, 0), at(daysAgo, 10));
+    const gupta = (conn.prepare("select id from suppliers where name = 'Gupta Distributors'").get() as { id: number }).id;
+    order(agarwal, [{ name: "Atta", qty: 100, unit: "kg", price_paise: 3550 }, { name: "Chawal", qty: 50, unit: "kg", price_paise: 4050 }, { name: "Cheeni", qty: 50, unit: "kg", price_paise: 4000 }], 27);
+    order(agarwal, [{ name: "Atta", qty: 100, unit: "kg", price_paise: 3500 }, { name: "Toor dal", qty: 25, unit: "kg", price_paise: 12600 }], 42);
+    order(agarwal, [{ name: "Chawal", qty: 75, unit: "kg", price_paise: 4000 }, { name: "Cheeni", qty: 50, unit: "kg", price_paise: 3950 }], 58);
+    order(agarwal, [{ name: "Atta", qty: 150, unit: "kg", price_paise: 3500 }, { name: "Besan", qty: 20, unit: "kg", price_paise: 8200 }], 30 + 44);
+    order(mehta, [{ name: "Fortune tel", qty: 40, unit: "litre", price_paise: 13700 }, { name: "Surf", qty: 20, unit: "packet", price_paise: 10500 }], 48);
+    order(gupta, [{ name: "Maggi", qty: 96, unit: "packet", price_paise: 1150 }, { name: "Parle-G", qty: 120, unit: "packet", price_paise: 820 }, { name: "Good Day", qty: 60, unit: "packet", price_paise: 2600 }], 16);
+    order(gupta, [{ name: "Maggi", qty: 96, unit: "packet", price_paise: 1150 }, { name: "Parle-G", qty: 144, unit: "packet", price_paise: 820 }], 37);
     ins("insert into supplier_orders (supplier_id, lines, total_paise, paid, created_at) values (?, ?, ?, 0, ?)",
-      agarwal, JSON.stringify([{ name: "Atta", qty: 100, unit: "kg", price_paise: 3600 }, { name: "Chawal", qty: 50, unit: "kg", price_paise: 4100 }]),
+      agarwal, JSON.stringify([{ name: "Atta", qty: 100, unit: "kg", price_paise: 3550 }, { name: "Chawal", qty: 50, unit: "kg", price_paise: 4000 }, { name: "Cheeni", qty: 50, unit: "kg", price_paise: 3800 }, { name: "Toor dal", qty: 8, unit: "kg", price_paise: 12500 }]),
       845000, at(12, 10));
     ins("insert into supplier_orders (supplier_id, lines, total_paise, paid, created_at) values (?, ?, ?, 1, ?)",
       mehta, JSON.stringify([{ name: "Fortune tel", qty: 30, unit: "litre", price_paise: 13800 }]), 414000, at(20, 16));
