@@ -182,7 +182,7 @@ export async function translateReply(said: Said, lang: Lang): Promise<Said | nul
   try {
     const out = await structured(PRIMARY,
       "Translate a short reply from a shop assistant app into the requested Indian language, in that language's own script. Keep every number, ₹ amount, date and person or item name exactly as given (names may stay in Roman letters). Keep it short and natural for a shop owner. display and speech should be the same sentence.",
-      `Language: ${LANG_NAMES[lang]}\nReply (Hinglish): ${said.display}`, TranslationSchema, "translation");
+      `Language: ${LANG_NAMES[lang]}\nReply (English): ${said.display}`, TranslationSchema, "translation");
     if (!out) return null;
     const ok = JSON.stringify(digits(out.display)) === JSON.stringify(digits(said.display));
     if (!ok) {

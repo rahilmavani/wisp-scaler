@@ -6,7 +6,9 @@ export function rupees(paise: number): number {
 
 export function inr(paise: number, opts: { paise?: boolean } = {}): string {
   const neg = paise < 0;
-  const abs = Math.abs(Math.round(paise));
+  // Big amounts read as whole rupees (₹9,916, not ₹9,915.50); small rates keep paise (₹43.50).
+  const big = Math.abs(paise) >= 100_000 && opts.paise === undefined;
+  const abs = big ? Math.round(Math.abs(paise) / 100) * 100 : Math.abs(Math.round(paise));
   const whole = Math.floor(abs / 100);
   const frac = abs % 100;
   const s = String(whole);

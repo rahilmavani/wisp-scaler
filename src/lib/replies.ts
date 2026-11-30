@@ -28,7 +28,7 @@ const T: Record<string, T> = {
   payment_done: { hi: ["Likh liya. {name} ka baaki ab {due}.", "लिख लिया. {name} का बाकी अब {due}."], en: "Recorded. {name} now owes {due}." },
   limit_confirm: { hi: ["{name} ka udhaar limit {amount} rakhu?", "{name} का उधार limit {amount} रखूँ?"], en: "Set {name}'s credit limit to {amount}?" },
   limit_done: { hi: ["{name} ka limit {amount} set ho gaya.", "{name} का limit {amount} set हो गया."], en: "{name}'s limit is now {amount}." },
-  recurring_confirm_m: { hi: ["{name} ka har mahine {day} tareekh ko {amount}, set karu?", "{name} का हर महीने {day} तारीख को {amount}, set करूँ?"], en: "Set {amount} for {name} on the {day} of every month?" },
+  recurring_confirm_m: { hi: ["{name} ka har mahine {day} tareekh ko {amount}, set karu?", "{name} का हर महीने {day} तारीख को {amount}, set करूँ?"], en: "Set {amount} for {name} on day {day} of every month?" },
   recurring_confirm_w: { hi: ["{name} ka har {weekday} ko {amount}, set karu?", "{name} का हर {weekday} को {amount}, set करूँ?"], en: "Set {amount} for {name} every {weekday}?" },
   recurring_done: { hi: ["Set ho gaya. Har due se 3 din pehle bill apne aap jayega.", "Set हो गया. हर due से 3 दिन पहले बिल अपने आप जाएगा."], en: "Done. A bill goes out 3 days before each due date." },
   remind_confirm: { hi: ["{names}. Total {total}. Call karu?", "{names}. Total {total}. Call करूँ?"], en: "{names}. Total {total}. Shall I call them?" },
@@ -52,7 +52,7 @@ const T: Record<string, T> = {
   order_done: { hi: ["Order likh liya. Supplier ko WhatsApp pe bhej dijiye.", "Order लिख लिया. Supplier को WhatsApp पे भेज दीजिए."], en: "Order saved. Send it to the supplier on WhatsApp." },
   sales: { hi: ["{label} {total} aaye, {count} payments.", "{label} {total} आए, {count} payments."], en: "{label}: {total} from {count} payments." },
   sales_none: { hi: ["{label} koi payment nahi aaya.", "{label} कोई payment नहीं आया."], en: "{label}: no payments." },
-  cust_summary: { hi: ["{name} ne {label} {total} diye, {count} payments.", "{name} ने {label} {total} दिए, {count} payments."], en: "{name} paid {total} {label}, {count} payments." },
+  cust_summary: { hi: ["{name} ne {label} {total} diye, {count} payments.", "{name} ने {label} {total} दिए, {count} payments."], en: "{label}: {name} paid {total} in {count} payments." },
   cust_summary_none: { hi: ["{name} ne {label} koi payment nahi kiya.", "{name} ने {label} कोई payment नहीं किया."], en: "{name} made no payments {label}." },
   cust_due: { hi: ["{name} ka {due} baaki hai, {days} din se.", "{name} का {due} बाकी है, {days} दिन से."], en: "{name} owes {due}, for {days} days." },
   cust_due_none: { hi: ["{name} ka kuch baaki nahi hai.", "{name} का कुछ बाकी नहीं है."], en: "{name} doesn't owe anything." },
@@ -86,17 +86,17 @@ const LABELS_HI: Record<string, [string, string]> = {
 const LABELS_EN: Record<string, string> = { today: "Today", yesterday: "Yesterday", this_week: "This week", last_week: "Last week", this_month: "This month", last_month: "Last month" };
 
 export function rangeLabel(preset: string, n: number | null, lang: "hi" | "en"): { display: string; speech: string } {
-  if (preset === "last_n_days") return lang === "en" ? { display: `Last ${n} days`, speech: `Last ${n} days` } : { display: `Pichhle ${n} din`, speech: `पिछले ${n} दिन` };
-  if (preset === "last_n_months") return lang === "en" ? { display: `Last ${n} months`, speech: `Last ${n} months` } : { display: `Pichhle ${n} mahine`, speech: `पिछले ${n} महीने` };
+  if (preset === "last_n_days") return lang === "en" ? { display: `Last ${n} days`, speech: `Last ${n} days` } : { display: `Last ${n} days`, speech: `पिछले ${n} दिन` };
+  if (preset === "last_n_months") return lang === "en" ? { display: `Last ${n} months`, speech: `Last ${n} months` } : { display: `Last ${n} months`, speech: `पिछले ${n} महीने` };
   if (lang === "en") return { display: LABELS_EN[preset] ?? preset, speech: LABELS_EN[preset] ?? preset };
-  const [d, s] = LABELS_HI[preset] ?? [preset, preset];
-  return { display: d, speech: s };
+  const [, s] = LABELS_HI[preset] ?? [preset, preset];
+  return { display: LABELS_EN[preset] ?? preset, speech: s };
 }
 
 const WEEKDAYS_HI: [string, string][] = [["Ravivar", "रविवार"], ["Somvar", "सोमवार"], ["Mangalvar", "मंगलवार"], ["Budhvar", "बुधवार"], ["Guruvar", "गुरुवार"], ["Shukravar", "शुक्रवार"], ["Shanivar", "शनिवार"]];
 const WEEKDAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export function weekday(d: number, lang: "hi" | "en"): { display: string; speech: string } {
-  return lang === "en" ? { display: WEEKDAYS_EN[d], speech: WEEKDAYS_EN[d] } : { display: WEEKDAYS_HI[d][0], speech: WEEKDAYS_HI[d][1] };
+  return lang === "en" ? { display: WEEKDAYS_EN[d], speech: WEEKDAYS_EN[d] } : { display: WEEKDAYS_EN[d], speech: WEEKDAYS_HI[d][1] };
 }
 
 function fill(s: string, v: V): string {
@@ -114,8 +114,10 @@ export function say(key: string, lang: "hi" | "en", v: Record<string, string | n
     if (typeof val === "object") { dv[k] = val.display; sv[k] = val.speech; }
     else { dv[k] = val; sv[k] = val; }
   }
-  if (lang === "en") return { display: fill(t.en, dv), speech: fill(t.en, sv) };
-  return { display: fill(t.hi[0], dv), speech: fill(t.hi[1], sv) };
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+  if (lang === "en") return { display: cap(fill(t.en, dv)), speech: fill(t.en, sv) };
+  // The screen is always English; only the spoken reply follows the owner's language.
+  return { display: cap(fill(t.en, dv)), speech: fill(t.hi[1], sv) };
 }
 
 export function join(...parts: Said[]): Said {

@@ -191,7 +191,9 @@ function pickOption(text: string, options: { id: number; name: string }[]): { id
 
 async function finishAsync(ctx: Ctx, said: Said): Promise<Said> {
   if (ctx.lang === "hi" || ctx.lang === "en") return said;
-  return (await translateReply(said, ctx.lang)) ?? said;
+  // Other languages: the voice speaks the translation, the screen stays English.
+  const t = await translateReply(said, ctx.lang);
+  return t ? { display: said.display, speech: t.speech } : said;
 }
 
 function withTiming(turn: Turn, text: string, intent: Intent | null, started: number): Turn {
@@ -215,8 +217,8 @@ async function reply(ctx: Ctx, said: Said, cards: Card[] = [], extra: Partial<Tu
 async function ask(ctx: Ctx, action: Action, intent: Intent, said: Said, cards: Card[] = []): Promise<Turn> {
   const final = await finishAsync(ctx, said);
   setPending(ctx.user.id, { kind: "confirm", action, question: final, lang: ctx.lang, intent });
-  const yes = ctx.tl === "en" ? "Yes" : "Haan";
-  const no = ctx.tl === "en" ? "No" : "Nahi";
+  const yes = "Yes";
+  const no = "No";
   return turnOf(ctx, final, cards, { confirm: { yes, no } });
 }
 
@@ -248,7 +250,7 @@ async function resolveCustomer(intent: Intent, ctx: Ctx, forced?: number): Promi
     const options = matches.slice(0, 4).map((m) => ({ id: m.id, name: m.name }));
     const firstName = options[0].name.split(" ")[0];
     const rest = options.map((o) => o.name.split(" ").slice(1).join(" ") || o.name);
-    const list = ctx.tl === "en" ? { display: rest.join(" or "), speech: rest.join(" or ") } : { display: rest.join(" ya "), speech: rest.join(" या ") };
+    const list = ctx.tl === "en" ? { display: rest.join(" or "), speech: rest.join(" or ") } : { display: rest.join(" or "), speech: rest.join(" या ") };
     const q = await finishAsync(ctx, say("which_customer", ctx.tl, { first: firstName, options: list }));
     setPending(ctx.user.id, { kind: "choose", intent, options, question: q, lang: ctx.lang });
     return turnOf(ctx, q, [], { choices: options.map((o) => ({ label: o.name, value: o.name })) });
@@ -392,8 +394,8 @@ async function build(intent: Intent, ctx: Ctx, customerId?: number): Promise<Tur
       const fixed = { ...intent, customer: c.name };
       if (user.role === "staff" && (crosses || amount > staffCap)) {
         const reason = crosses
-          ? (tl === "en" ? { display: `takes ${first(c.name)} past the ${inr(limit!)} limit`, speech: `takes ${first(c.name)} past the ${inr(limit!)} limit` } : { display: `${first(c.name)} ka ${inr(limit!)} limit cross karega`, speech: `${first(c.name)} का ${inr(limit!)} limit cross करेगा` })
-          : (tl === "en" ? { display: `is more than the ${inr(staffCap)} staff limit`, speech: `is more than the ${inr(staffCap)} staff limit` } : { display: `${inr(staffCap)} ke staff limit se zyada hai`, speech: `${inr(staffCap)} के staff limit से ज़्यादा है` });
+          ? (tl === "en" ? { display: `takes ${first(c.name)} past the ${inr(limit!)} limit`, speech: `takes ${first(c.name)} past the ${inr(limit!)} limit` } : { display: `takes ${first(c.name)} past the ${inr(limit!)} limit`, speech: `${first(c.name)} का ${inr(limit!)} limit cross करेगा` })
+          : (tl === "en" ? { display: `is more than the ${inr(staffCap)} staff limit`, speech: `is more than the ${inr(staffCap)} staff limit` } : { display: `is more than the ${inr(staffCap)} staff limit`, speech: `${inr(staffCap)} के staff limit से ज़्यादा है` });
         return withPrefix(await ask(ctx, { type: "udhaar", customerId: c.id, amount, viaApproval: true, reason: reason.display }, fixed, say("udhaar_needs_owner", tl, { reason }), [customerCard(c.id)]));
       }
       const said = crosses
@@ -439,7 +441,7 @@ async function build(intent: Intent, ctx: Ctx, customerId?: number): Promise<Tur
       if (!withinCallHours()) return reply(ctx, say("call_hours", tl, { start: getSetting("call_start_hour", "9"), end: getSetting("call_end_hour", "21") }));
       const names = rows.map((r) => `${r.name} ${inr(r.total_paise)}`).join(", ");
       const total = rows.reduce((s, r) => s + r.total_paise, 0);
-      const head = tl === "en" ? `${rows.length} people` : `${rows.length} log hain`;
+      const head = `${rows.length} people`;
       const headS = tl === "en" ? `${rows.length} people` : `${rows.length} लोग हैं`;
       const said = say("remind_confirm", tl, { names: { display: `${head}: ${names}`, speech: `${headS}: ${names}` }, total: inr(total) });
       return withPrefix(await ask(ctx, { type: "remind", customerIds: rows.map((r) => r.customer_id) }, intent, said, [{ type: "dues", rows }]));
@@ -613,26 +615,26 @@ async function execute(action: Action, ctx: Ctx, intent: Intent): Promise<Turn> 
       const c = getCustomer(action.customerId)!;
       return reply(ctx, say("recurring_done", tl), [{
         type: "summary", title: `${c.name} · recurring`,
-        lines: [`${inr(action.amount)} ${action.frequency === "monthly" ? `every month on day ${action.day}` : `every ${weekday(action.day % 7, "en").display}`}`, "Bill goes out 3 days before", "3 days grace, then one reminder"],
+        lines: [`${inr(action.amount)} ${action.frequency === "monthly" ? `every month on the ${ordinal(action.day)}` : `every ${weekday(action.day % 7, "en").display}`}`, "Bill goes out 3 days before", "3 days grace, then one reminder"],
       }], { undo });
     }
     case "remind": {
       const ids: number[] = [];
       for (const cid of action.customerIds) ids.push(await callCustomer(cid));
-      return reply(ctx, say("calls_started", tl), [{ type: "calls", title: realCallsConfigured("customer") ? "Reminder calls" : "Reminder calls (demo)", ids }]);
+      return reply(ctx, say("calls_started", tl), [{ type: "calls", title: "Reminder calls", ids }]);
     }
     case "call": {
       const id = await callCustomer(action.customerId);
-      return reply(ctx, say("calls_started", tl), [{ type: "calls", title: realCallsConfigured("customer") ? "Reminder call" : "Reminder call (demo)", ids: [id] }]);
+      return reply(ctx, say("calls_started", tl), [{ type: "calls", title: "Reminder call", ids: [id] }]);
     }
     case "quotes": {
       const { requestId, callIds } = await startQuoteRequest(action.items, user.id);
-      return reply(ctx, say("quotes_started", tl), [{ type: "calls", title: realCallsConfigured("supplier") ? "Supplier calls" : "Supplier calls (demo)", ids: callIds }], { watch_quotes: requestId });
+      return reply(ctx, say("quotes_started", tl), [{ type: "calls", title: "Supplier calls", ids: callIds }], { watch_quotes: requestId });
     }
     case "match": {
       const s = suppliers().find((x) => x.id === action.supplierId)!;
       const id = askToMatch(action.requestId, action.supplierId);
-      return reply(ctx, say("match_started", tl, { supplier: s.name }), [{ type: "calls", title: "Rate match call (demo)", ids: [id] }], { watch_quotes: action.requestId });
+      return reply(ctx, say("match_started", tl, { supplier: s.name }), [{ type: "calls", title: "Rate match call", ids: [id] }], { watch_quotes: action.requestId });
     }
     case "order": {
       const r = placeOrders(action.requestId, "best", user.id);
@@ -693,13 +695,18 @@ function undoLast(ctx: Ctx): Turn {
   return turnOf(ctx, say(ok ? "undone" : "undo_none", ctx.tl));
 }
 
+function ordinal(n: number): string {
+  const v = n % 100;
+  return n + (v >= 11 && v <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
+}
+
 export function approvalText(id: number): string {
   const a = one<{ kind: string; payload: string; requested_by: number }>("select kind, payload, requested_by from approvals where id = ?", id);
   if (!a) return "";
   const p = JSON.parse(a.payload) as { customerId: number; amount: number; reason?: string };
   const by = one<{ name: string }>("select name from users where id = ?", a.requested_by)?.name ?? "Staff";
   const c = getCustomer(p.customerId);
-  return `${by}: ${c?.name ?? "Customer"} ko ${inr(p.amount)} udhaar${p.reason ? ` (${p.reason})` : ""}`;
+  return `${by}: ${inr(p.amount)} credit for ${c?.name ?? "customer"}${p.reason ? ` (${p.reason})` : ""}`;
 }
 
 export function pendingApprovals() {
@@ -715,6 +722,6 @@ export function decideApproval(id: number, approve: boolean, owner: User): strin
   emit({ type: "approval", id, status: approve ? "approved" : "rejected" });
   void owner;
   const c = getCustomer(p.customerId);
-  return approve ? `${c?.name ?? ""} ko ${inr(p.amount)} likh diya.` : "";
+  return approve ? `${inr(p.amount)} credit written for ${c?.name ?? ""}.` : "";
 }
 
