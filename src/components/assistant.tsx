@@ -31,6 +31,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [flowText, setFlowText] = useState("");
   const [typed, setTyped] = useState("");
   const [muted, setMuted] = useState(false);
   const [level, setLevel] = useState(0);
@@ -162,12 +163,14 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const onHiddenInput = () => {
     const el = hidden.current;
     if (!el) return;
+    setFlowText(el.value);
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(() => {
       const v = el.value;
       el.value = "";
-      if (v.trim()) void say(v);
-    }, 700);
+      setFlowText("");
+      if (v.trim()) { setListening(false); stopMeter(); void say(v); }
+    }, 1000);
   };
 
   const tapMic = () => {
@@ -177,6 +180,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     if (listening) {
       const v = hidden.current?.value ?? "";
       if (v.trim()) { hidden.current!.value = ""; void say(v); }
+      setFlowText("");
       setListening(false);
       stopMeter();
       return;
@@ -252,7 +256,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
             </div>
             <div ref={scroller} className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-40">
               {turns.length === 0 && !busy ? (
-                <div className="rounded-2xl bg-paper p-4 text-sm text-muted">Mic dabao aur Wispr Flow se bolo. Jaise: “Aaj kitna aaya?”</div>
+                <div className="rounded-2xl bg-paper p-4 text-sm text-muted">Tap the mic and speak with Wispr Flow. Try saying: “Aaj kitna aaya?”</div>
               ) : null}
               {turns.map((t, i) => {
                 const isLast = i === turns.length - 1;
@@ -274,7 +278,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
                       </div>
                     ) : null}
                     {isLast && t.open_url ? (
-                      <a href={t.open_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex h-9 items-center rounded-xl bg-[#25D366] px-3 text-sm font-semibold text-white">WhatsApp kholo</a>
+                      <a href={t.open_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex h-9 items-center rounded-xl bg-[#25D366] px-3 text-sm font-semibold text-white">Open WhatsApp</a>
                     ) : null}
                     {isLast && t.undo && undoLeft > 0 ? (
                       <button onClick={undo} className="ml-2 mt-2 inline-flex h-9 items-center gap-1 rounded-xl border border-line bg-paper px-3 text-sm font-semibold">
@@ -299,7 +303,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
                   autoFocus
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
-                  placeholder="Type karein, jaise: Ramesh ko 200 udhaar"
+                  placeholder="Type here, e.g. Ramesh ko 200 udhaar"
                   className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-[15px] outline-none focus:border-brand"
                 />
                 <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-white" aria-label="Send"><Send size={18} /></button>
@@ -309,11 +313,16 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
         </div>
       ) : null}
 
-      {/* Listening hint */}
+      {/* Wispr Flow box: what Flow is typing, sent a second after it stops */}
       {listening ? (
-        <div className="rise absolute bottom-[150px] right-4 z-40 rounded-2xl bg-ink px-3.5 py-2 text-[13px] font-medium text-white shadow-lg">
-          Bolo… <span className="text-white/60">(Wispr Flow)</span>
-          <button onClick={() => { setListening(false); stopMeter(); setOpen(true); setTyping(true); }} className="ml-2 text-white/70 underline">type karo</button>
+        <div className="rise absolute inset-x-4 bottom-[156px] z-40 rounded-2xl bg-ink p-3.5 text-white shadow-xl">
+          <div className="flex items-center gap-2 text-[12px] font-semibold text-white/70">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-accent" /> Wispr Flow is listening
+            <button onClick={() => { setListening(false); stopMeter(); setOpen(true); setTyping(true); }} className="ml-auto font-normal underline">Type instead</button>
+          </div>
+          <div className="mt-1.5 min-h-[24px] text-[16px] leading-snug">
+            {flowText || <span className="text-white/50">Hold fn and speak…</span>}
+          </div>
         </div>
       ) : null}
 

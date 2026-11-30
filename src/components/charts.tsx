@@ -57,7 +57,7 @@ export function HourBars({ points }: { points: { hour: number; total_paise: numb
     <div>
       <div className="flex h-24 items-end gap-[3px]">
         {points.map((p) => (
-          <div key={p.hour} className="flex flex-1 flex-col items-center justify-end" title={`${fmt(p.hour)}: ${inr(p.total_paise)} avg`}>
+          <div key={p.hour} className="flex h-full flex-1 flex-col items-center justify-end" title={`${fmt(p.hour)}: ${inr(p.total_paise)} avg`}>
             <div className="w-full rounded-t-[3px]" style={{ height: `${Math.max(4, (p.total_paise / max) * 100)}%`, background: top.includes(p.hour) ? "var(--accent)" : "#cfe3dc" }} />
           </div>
         ))}
@@ -66,7 +66,7 @@ export function HourBars({ points }: { points: { hour: number; total_paise: numb
         <span>{fmt(points[0]?.hour ?? 6)}</span><span>12pm</span><span>{fmt(points[points.length - 1]?.hour ?? 22)}</span>
       </div>
       <div className="mt-2 text-xs text-muted">
-        Sabse busy: <span className="font-semibold text-ink">{top.sort((a, b) => a - b).map(fmt).join(" aur ")}</span>
+        Busiest: <span className="font-semibold text-ink">{top.sort((a, b) => a - b).map(fmt).join(" and ")}</span>
       </div>
     </div>
   );

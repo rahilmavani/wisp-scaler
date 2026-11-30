@@ -22,11 +22,11 @@ export default function SuppliersPage() {
 
   return (
     <div>
-      <PageHeader title="Suppliers" sub={data ? `Aapko dena hai: ${inr(owed)}` : undefined} right={<Button size="sm" variant="soft" onClick={() => setAsking((v) => !v)}><Plus size={15} /> Rate mangao</Button>} />
+      <PageHeader title="Suppliers" sub={data ? `You owe: ${inr(owed)}` : undefined} right={<Button size="sm" variant="soft" onClick={() => setAsking((v) => !v)}><Plus size={15} /> Get rates</Button>} />
       <div className="px-4 pt-3">
         <button onClick={() => say("20 kilo chawal, 10 litre tel chahiye")} className="flex w-full items-center gap-3 rounded-2xl bg-brand-soft p-3 text-left text-sm text-brand-ink">
           <Mic size={18} className="shrink-0" />
-          <span>Bolo kya chahiye: <b>“20 kilo chawal, 10 litre tel chahiye”</b>. Hisaab teeno suppliers ko ek saath call karke sabse sasta rate dhundhega.</span>
+          <span>Try saying: <b>“20 kilo chawal, 10 litre tel chahiye”</b>. Hisaab calls all three suppliers at once and finds the best rate.</span>
         </button>
         {asking ? <AskForm onDone={() => { setAsking(false); void reload(); }} /> : null}
 
@@ -40,14 +40,14 @@ export default function SuppliersPage() {
                     <div key={r.id}>
                       <div className="mb-1 flex items-center justify-between text-xs text-muted">
                         <span>{r.items.map((i) => `${i.qty} ${i.unit} ${i.name}`).join(", ")}</span>
-                        <span>{fmtDate(r.created_at)} · {r.status === "calling" ? "call chal rahe" : r.status === "ordered" ? "order ho gaya" : "rates aa gaye"}</span>
+                        <span>{fmtDate(r.created_at)} · {r.status === "calling" ? "calling" : r.status === "ordered" ? "ordered" : "rates in"}</span>
                       </div>
                       <QuotesView requestId={r.id} showCalls={r.status === "calling"} />
                       {r.result && r.status === "done" ? (
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {r.result.suppliers.filter((s) => s.is_regular).map((s) => (
                             <Button key={s.id} size="sm" variant="ghost" onClick={async () => { await api(`/api/quotes/${r.id}/match`, { body: { supplier_id: s.id } }); void reload(); }}>
-                              {s.name.split(" ")[0]} ko rate match karne bolo
+                              Ask {s.name.split(" ")[0]} to match
                             </Button>
                           ))}
                         </div>
@@ -58,7 +58,7 @@ export default function SuppliersPage() {
               </>
             ) : null}
 
-            <SectionTitle>Aapke suppliers</SectionTitle>
+            <SectionTitle>Your suppliers</SectionTitle>
             <div className="space-y-2.5">
               {data.suppliers.map((s) => (
                 <Card key={s.id}>
@@ -66,10 +66,10 @@ export default function SuppliersPage() {
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-bg text-brand"><Truck size={19} /></span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 font-semibold">{s.name}{s.is_regular ? <Badge tone="brand">Regular</Badge> : null}</div>
-                      <div className="text-xs text-muted">+91 {s.phone} · {s.delivery} · {s.credit_days ? `${s.credit_days} din udhaar` : "cash"}</div>
+                      <div className="text-xs text-muted">+91 {s.phone} · {s.delivery} · {s.credit_days ? `${s.credit_days} days credit` : "cash"}</div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[11px] text-muted">Dena hai</div>
+                      <div className="text-[11px] text-muted">You owe</div>
                       <div className={s.owed_paise ? "tabular font-bold text-danger" : "tabular font-bold"}>{inr(s.owed_paise)}</div>
                     </div>
                   </div>
@@ -88,7 +88,7 @@ export default function SuppliersPage() {
                   ) : null}
                 </Card>
               ))}
-              {data.suppliers.length === 0 ? <Empty>Koi supplier nahi.</Empty> : null}
+              {data.suppliers.length === 0 ? <Empty>No suppliers yet.</Empty> : null}
             </div>
           </>
         )}
@@ -116,7 +116,7 @@ function AskForm({ onDone }: { onDone: () => void }) {
       {err ? <div className="text-xs text-danger">{err}</div> : null}
       <Button className="w-full" onClick={async () => {
         try { await api("/api/quotes", { body: { items: lines.map((l) => ({ name: l.name, qty: Number(l.qty) || 1 })) } }); onDone(); } catch (e) { setErr((e as Error).message); }
-      }}>Suppliers ko call karo</Button>
+      }}>Call suppliers</Button>
     </Card>
   );
 }

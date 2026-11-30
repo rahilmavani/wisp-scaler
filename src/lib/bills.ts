@@ -6,7 +6,7 @@ import { emit } from "./events";
 import { getCustomer, customerDue } from "./customers";
 import { inr } from "./money";
 import { DAY, istDayStart, fmtDate } from "./time";
-import { sendEmail, emailConfigured } from "./email";
+import { sendEmail, emailConfigured, emailFor, qrAttachment, paymentEmailHtml } from "./email";
 
 export interface BillItem { name: string; qty: number; unit: string; price_paise: number; total_paise: number }
 export interface Bill {
@@ -32,8 +32,13 @@ export function baseUrl(): string {
   return (process.env.PUBLIC_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
 }
 
+/** MERCHANT_UPI_ID wins over the shop setting, so every QR pays the real UPI ID. */
+export function merchantUpi(): string {
+  return process.env.MERCHANT_UPI_ID || getSetting("merchant_upi", "kushbang123@oksbi");
+}
+
 export function upiUri(amountPaise: number, note: string): string {
-  const pa = getSetting("merchant_upi", "guptastore@upi");
+  const pa = merchantUpi();
   const pn = getSetting("shop_name", "Hisaab Bolo Shop");
   const params = new URLSearchParams({ pa, pn, am: (amountPaise / 100).toFixed(2), cu: "INR", tn: note });
   return `upi://pay?${params.toString()}`;
@@ -109,7 +114,7 @@ export function createBill(opts: {
       nextNumber(), opts.customerId, JSON.stringify(opts.items), subtotal, gst, subtotal + gst, opts.gstNumber || null, due, token,
       opts.userId, created, opts.recurringId ?? null,
     );
-    event(id, "created", opts.recurringId ? "Recurring due se bill bana" : "Bill bana", created);
+    event(id, "created", opts.recurringId ? "Created from recurring due" : "Bill created", created);
     return id;
   });
   emit({ type: "bill", id, status: "pending" });
@@ -128,7 +133,7 @@ export function markPaid(id: number, method: "upi_link" | "cash" | "upi" | "manu
       "insert into payments (customer_id, amount_paise, method, paid_at, label, category, bill_id) values (?, ?, ?, ?, ?, ?, ?)",
       b.customer_id, b.total_paise, method, t, `Bill ${b.number}`, "Bill payment", id,
     );
-    event(id, "paid", method === "upi_link" ? "UPI se paid · auto-matched" : `Paid mark kiya${by ? ` (${by})` : ""}`, t);
+    event(id, "paid", method === "upi_link" ? "Paid by UPI · auto-matched" : `Marked paid${by ? ` (${by})` : ""}`, t);
   });
   emit({ type: "bill", id, status: "paid" });
   emit({ type: "payment", customerId: b.customer_id, amount: b.total_paise });
@@ -138,9 +143,9 @@ export function markPaid(id: number, method: "upi_link" | "cash" | "upi" | "manu
 export function cancelBill(id: number): Bill {
   const b = getBill(id);
   if (!b) throw new Error("Bill not found");
-  if (b.status === "paid") throw new Error("Paid bill cancel nahi ho sakta");
+  if (b.status === "paid") throw new Error("A paid bill can't be cancelled");
   run("update bills set status = 'cancelled' where id = ?", id);
-  event(id, "cancelled", "Bill cancel kiya");
+  event(id, "cancelled", "Bill cancelled");
   emit({ type: "bill", id, status: "cancelled" });
   return getBill(id)!;
 }
@@ -166,45 +171,52 @@ export async function sendBill(id: number, via: "whatsapp" | "email"): Promise<{
   if (!b) throw new Error("Bill not found");
   const c = b.customer_id ? getCustomer(b.customer_id) : undefined;
   if (via === "email") {
-    if (!c?.email) return { note: "Is customer ka email nahi hai." };
+    const to = emailFor(c?.email);
+    if (!to) return { note: "This customer has no email." };
     if (!emailConfigured()) {
-      event(id, "sent", "Email ready (RESEND_API_KEY set nahi hai, isliye bheja nahi)");
-      return { emailed: false, note: "Email key set nahi hai" };
+      event(id, "sent", "Email ready (not sent: RESEND_API_KEY is not set)");
+      return { emailed: false, note: "Email key is not set" };
     }
-    await sendEmail(c.email, `Bill ${b.number} from ${getSetting("shop_name")}`, billEmailHtml(b));
+    await sendEmail(to, `Bill ${b.number} from ${getSetting("shop_name")}: ${inr(b.total_paise)}`, billEmailHtml(b, to), [await qrAttachment(upiUri(b.total_paise, `Bill ${b.number}`))]);
     run("update bills set sent_via = 'email' where id = ?", id);
-    event(id, "sent", `Bill email pe bheja (${c.email})`);
+    event(id, "sent", `Bill sent by email${c?.email ? ` (${c.email})` : ""}`);
     emit({ type: "bill", id });
     return { emailed: true };
   }
   run("update bills set sent_via = 'whatsapp' where id = ?", id);
-  event(id, "sent", "Bill WhatsApp pe bheja");
+  event(id, "sent", "Bill sent on WhatsApp");
   emit({ type: "bill", id });
   return { whatsapp_url: whatsappLink(c?.phone ?? null, whatsappText(b)) };
 }
 
-export function billEmailHtml(b: Bill): string {
-  const rows = b.items.map((i) => `<tr><td>${i.name}</td><td align="right">${i.qty} ${i.unit}</td><td align="right">${inr(i.total_paise)}</td></tr>`).join("");
-  return `<div style="font-family:system-ui,sans-serif;max-width:480px">
-    <h2 style="margin:0 0 4px">${getSetting("shop_name")}</h2><p style="color:#555;margin:0 0 16px">Bill ${b.number} · ${fmtDate(b.created_at)}</p>
-    <table width="100%" cellpadding="6" style="border-collapse:collapse;border-top:1px solid #ddd">${rows}
-    ${b.gst_paise ? `<tr><td colspan="2">GST</td><td align="right">${inr(b.gst_paise)}</td></tr>` : ""}
-    <tr style="font-weight:700;border-top:1px solid #ddd"><td colspan="2">Total</td><td align="right">${inr(b.total_paise)}</td></tr></table>
-    <p><a href="${baseUrl()}/pay/${b.pay_token}" style="display:inline-block;background:#0f766e;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none">Pay ${inr(b.total_paise)} with UPI</a></p></div>`;
+export function billEmailHtml(b: Bill, to: string, kind: "bill" | "reminder" = "bill"): string {
+  const shop = getSetting("shop_name");
+  const c = b.customer_id ? getCustomer(b.customer_id) : undefined;
+  const hi = `Hi ${c ? c.name.split(" ")[0] : "there"}`;
+  const rows = b.items.map((i) => ({ name: `${i.name}${i.qty !== 1 ? ` × ${i.qty}${i.unit ? " " + i.unit : ""}` : ""}`, amount: inr(i.total_paise) }));
+  if (b.gst_paise) rows.push({ name: `GST${b.gst_number ? ` · GSTIN ${b.gst_number}` : ""}`, amount: inr(b.gst_paise) });
+  return paymentEmailHtml({
+    to: c?.email || c?.name || to,
+    heading: kind === "reminder" ? `Reminder: ${inr(b.total_paise)} due to ${shop}` : `${inr(b.total_paise)} bill from ${shop}`,
+    lead: kind === "reminder" ? `${hi}, bill #${b.number} is still due. Pay in one tap or scan:` : `${hi}, here is your bill #${b.number}. Pay in one tap or scan:`,
+    payUrl: `${baseUrl()}/pay/${b.pay_token}`, amount: inr(b.total_paise), upiId: merchantUpi(), rows,
+    footer: `Bill ${b.number} · ${fmtDate(b.created_at)}${b.due_date ? ` · due ${fmtDate(b.due_date)}` : ""} · sent by ${shop} via Hisaab Bolo`,
+  });
 }
 
 export async function remindBill(id: number): Promise<{ whatsapp_url?: string; emailed?: boolean }> {
   const b = getBill(id);
-  if (!b || !["pending", "overdue"].includes(b.status)) throw new Error("Sirf unpaid bill ka reminder jaata hai");
+  if (!b || !["pending", "overdue"].includes(b.status)) throw new Error("Only unpaid bills get reminders");
   const c = b.customer_id ? getCustomer(b.customer_id) : undefined;
   run("update bills set reminded_at = ? where id = ?", now(), id);
   const text = `Namaste ${c ? c.name.split(" ")[0] + " ji" : ""}, ${getSetting("shop_name")} se yaad dila rahe hain: bill ${b.number} ka ${inr(b.total_paise)} baaki hai. Pay karein: ${baseUrl()}/pay/${b.pay_token}`;
   let emailed = false;
-  if (c?.email && emailConfigured()) {
-    await sendEmail(c.email, `Reminder: bill ${b.number}`, billEmailHtml(b));
+  const to = emailFor(c?.email);
+  if (to && emailConfigured()) {
+    await sendEmail(to, `Reminder: bill ${b.number} (${inr(b.total_paise)})`, billEmailHtml(b, to, "reminder"), [await qrAttachment(upiUri(b.total_paise, `Bill ${b.number}`))]);
     emailed = true;
   }
-  event(id, "reminder", emailed ? "Reminder email pe bheja" : "Reminder WhatsApp pe bheja");
+  event(id, "reminder", emailed ? "Reminder sent by email" : "Reminder sent on WhatsApp");
   emit({ type: "bill", id });
   return { whatsapp_url: whatsappLink(c?.phone ?? null, text), emailed };
 }
@@ -225,7 +237,7 @@ export function customerPayLink(customerId: number): { token: string; url: strin
 
 export function payCustomerLink(token: string): { customer_id: number; amount_paise: number } {
   const link = one<{ token: string; customer_id: number; amount_paise: number; status: string }>("select * from pay_links where token = ?", token);
-  if (!link) throw new Error("Link nahi mila");
+  if (!link) throw new Error("Link not found");
   if (link.status === "paid") return link;
   tx(() => {
     const t = now();
@@ -247,7 +259,7 @@ export function payCustomerLink(token: string): { customer_id: number; amount_pa
     if (left > 0) {
       run("insert into ledger (customer_id, kind, amount_paise, note, created_by, created_at) values (?, 'payment', ?, 'UPI link', null, ?)",
         link.customer_id, left, t);
-      run("insert into payments (customer_id, amount_paise, method, paid_at, label, category) values (?, ?, 'upi_link', ?, 'Udhaar wapas', 'Udhaar payment')",
+      run("insert into payments (customer_id, amount_paise, method, paid_at, label, category) values (?, ?, 'upi_link', ?, 'Credit repaid', 'Credit payment')",
         link.customer_id, left, t);
     }
     run("update pay_links set status = 'paid', paid_at = ? where token = ?", t, token);
@@ -266,7 +278,7 @@ export function markOverdue(): number[] {
   ).filter((r) => r.due_date + ((r.grace ?? 0) + 1) * DAY <= t);
   for (const r of rows) {
     run("update bills set status = 'overdue', reminded_at = ? where id = ?", t, r.id);
-    event(r.id, "overdue", "Due date nikal gayi. Customer ko ek reminder bheja.", t);
+    event(r.id, "overdue", "Past due date. Sent the customer a reminder.", t);
     emit({ type: "bill", id: r.id, status: "overdue" });
   }
   return rows.map((r) => r.id);

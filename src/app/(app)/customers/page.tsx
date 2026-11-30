@@ -35,21 +35,21 @@ function Customers() {
 
   return (
     <div>
-      <PageHeader title="Customers" sub={data ? `${data.customers.length} customers` : undefined} right={<Button size="sm" variant="soft" onClick={() => setAdding(true)}><UserPlus size={15} /> Naya</Button>} />
+      <PageHeader title="Customers" sub={data ? `${data.customers.length} customers` : undefined} right={<Button size="sm" variant="soft" onClick={() => setAdding(true)}><UserPlus size={15} /> New</Button>} />
       <div className="sticky top-[57px] z-10 space-y-2 bg-bg px-4 pb-2 pt-3">
         <div className="relative">
           <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Naam ya phone number" className="pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or phone number" className="pl-9" />
         </div>
         <div className="flex gap-2">
-          {[["Sab", false], ["Baaki wale", true]].map(([l, v]) => (
+          {[["All", false], ["With dues", true]].map(([l, v]) => (
             <button key={String(l)} onClick={() => setOnlyDues(v as boolean)} className={clsx("rounded-full px-3 py-1 text-xs font-semibold", onlyDues === v ? "bg-brand text-white" : "bg-paper text-muted")}>{l as string}</button>
           ))}
         </div>
       </div>
       {adding ? <AddCustomer onDone={() => { setAdding(false); void reload(); }} /> : null}
       <div className="px-4">
-        {!data ? <Spinner /> : rows.length === 0 ? <Empty>Koi customer nahi mila.</Empty> : (
+        {!data ? <Spinner /> : rows.length === 0 ? <Empty>No customers found.</Empty> : (
           <Card className="!p-0">
             {rows.map((c) => (
               <Link key={c.id} href={`/customers/${c.id}`} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
@@ -61,7 +61,7 @@ function Customers() {
                 {c.due_paise > 0 ? (
                   <div className="text-right">
                     <div className={clsx("tabular text-sm font-bold", c.oldest_days > 15 ? "text-danger" : "text-ink")}>{inr(c.due_paise)}</div>
-                    <div className="text-[11px] text-muted">{c.oldest_days} din</div>
+                    <div className="text-[11px] text-muted">{c.oldest_days} days</div>
                   </div>
                 ) : null}
               </Link>
@@ -80,11 +80,11 @@ function AddCustomer({ onDone }: { onDone: () => void }) {
   return (
     <Card className="mx-4 mb-3">
       <div className="space-y-2">
-        <div><Label>Naam</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jaise: Suresh Kumar" /></div>
+        <div><Label>Name</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Suresh Kumar" /></div>
         <div><Label>Phone</Label><Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="98xxxxxxxx" /></div>
         {err ? <div className="text-xs text-danger">{err}</div> : null}
         <div className="flex gap-2">
-          <Button onClick={async () => { try { await api("/api/customers", { body: { name, phone } }); onDone(); } catch (e) { setErr((e as Error).message); } }}>Add karo</Button>
+          <Button onClick={async () => { try { await api("/api/customers", { body: { name, phone } }); onDone(); } catch (e) { setErr((e as Error).message); } }}>Add</Button>
           <Button variant="ghost" onClick={onDone}>Cancel</Button>
         </div>
       </div>

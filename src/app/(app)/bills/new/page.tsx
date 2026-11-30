@@ -37,27 +37,27 @@ export default function NewBill() {
 
   return (
     <div>
-      <PageHeader title="Naya bill" back="/bills" />
+      <PageHeader title="New bill" back="/bills" />
       <div className="space-y-3 px-4 pt-3">
         <button onClick={() => say("2 kilo cheeni, ek Fortune tel, do Parle-G, Verma ji ke liye")} className="flex w-full items-center gap-3 rounded-2xl bg-brand-soft p-3 text-left text-sm text-brand-ink">
           <Mic size={18} className="shrink-0" />
-          <span>Bol ke bhi bana sakte ho: <b>“2 kilo cheeni, ek Fortune tel, Verma ji ke liye”</b></span>
+          <span>Or just say: <b>“2 kilo cheeni, ek Fortune tel, Verma ji ke liye”</b></span>
         </button>
         <Card className="space-y-3">
           <div>
             <Label>Customer</Label>
             <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="h-11 w-full rounded-xl border border-line bg-paper px-2 text-[15px]">
-              <option value="">Walk-in (sirf QR)</option>
+              <option value="">Walk-in (QR only)</option>
               {cust?.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div>
-            <Label>Saaman</Label>
+            <Label>Items</Label>
             <div className="space-y-2">
               {lines.map((l, i) => (
                 <div key={i} className="flex gap-2">
                   <select value={l.name} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-2 text-[15px]">
-                    <option value="">Item chuno</option>
+                    <option value="">Choose item</option>
                     {cat?.items.map((it) => <option key={it.id} value={it.name}>{it.name} · {inr(it.price_paise)}/{it.unit}</option>)}
                   </select>
                   <Input value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value.replace(/[^\d.]/g, "") } : x)))} inputMode="decimal" className="!w-16 text-center" />
@@ -65,17 +65,17 @@ export default function NewBill() {
                 </div>
               ))}
             </div>
-            <Button variant="ghost" size="sm" className="mt-1" onClick={() => setLines([...lines, { name: "", qty: "1" }])}><Plus size={14} /> Item jodo</Button>
+            <Button variant="ghost" size="sm" className="mt-1" onClick={() => setLines([...lines, { name: "", qty: "1" }])}><Plus size={14} /> Add item</Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div><Label>GST number (B2B, optional)</Label><Input value={gst} onChange={(e) => setGst(e.target.value.toUpperCase())} placeholder="27AAAA…" /></div>
-            <div><Label>Due (din mein)</Label><Input value={due} onChange={(e) => setDue(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" /></div>
+            <div><Label>Due in (days)</Label><Input value={due} onChange={(e) => setDue(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" /></div>
           </div>
           <div className="flex items-center justify-between border-t border-line pt-2 text-base font-bold">
             <span>Total{gst ? " + 5% GST" : ""}</span><span className="tabular">{inr(gst ? Math.round(total * 1.05) : total)}</span>
           </div>
           {err ? <div className="text-xs text-danger">{err}</div> : null}
-          <Button size="lg" className="w-full" onClick={save}>Bill banao</Button>
+          <Button size="lg" className="w-full" onClick={save}>Create bill</Button>
         </Card>
       </div>
     </div>

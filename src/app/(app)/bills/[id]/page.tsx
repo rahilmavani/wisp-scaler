@@ -33,8 +33,8 @@ export default function BillPage({ params }: { params: Promise<{ id: string }> }
       if (r.whatsapp_url) window.open(r.whatsapp_url, "_blank");
       if (r.call_id) setCallIds((c) => [r.call_id!, ...c]);
       if (r.note) setMsg(r.note);
-      else if (action === "email") setMsg(r.emailed ? "Email bhej diya." : "Email ready.");
-      else if (action === "remind") setMsg("Reminder bhej diya.");
+      else if (action === "email") setMsg(r.emailed ? "Email sent." : "Email ready.");
+      else if (action === "remind") setMsg("Reminder sent.");
       void reload();
     } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); }
   };
@@ -62,16 +62,16 @@ export default function BillPage({ params }: { params: Promise<{ id: string }> }
             <div className="flex justify-between border-t border-line pt-1.5 text-base font-black"><span>Total</span><span className="tabular">{inr(b.total_paise)}</span></div>
           </div>
           <div className="mt-2 text-xs text-muted">
-            Bana {fmtDate(b.created_at)}{b.created_by_name ? ` · ${b.created_by_name} ne banaya` : ""}{b.due_date ? ` · due ${fmtDate(b.due_date)}` : ""}{b.recurring_id ? " · recurring" : ""}
+            Created {fmtDate(b.created_at)}{b.created_by_name ? ` · by ${b.created_by_name}` : ""}{b.due_date ? ` · due ${fmtDate(b.due_date)}` : ""}{b.recurring_id ? " · recurring" : ""}
           </div>
         </Card>
 
         {unpaid ? (
           <Card className="mt-3 flex flex-col items-center">
             <Qr value={b.upi_uri} size={180} />
-            <div className="mt-2 text-xs text-muted">Kisi bhi UPI app se scan karo</div>
-            <button onClick={() => { void navigator.clipboard.writeText(b.pay_url); setMsg("Payment link copy ho gaya."); }} className="mt-2 flex items-center gap-1 text-xs font-semibold text-brand"><Copy size={12} /> Payment link copy karo</button>
-            <Link href={`/pay/${b.pay_token}`} target="_blank" className="mt-1 text-[11px] text-muted underline">Customer ka pay page kholo</Link>
+            <div className="mt-2 text-xs text-muted">Scan with any UPI app</div>
+            <button onClick={() => { void navigator.clipboard.writeText(b.pay_url); setMsg("Payment link copied."); }} className="mt-2 flex items-center gap-1 text-xs font-semibold text-brand"><Copy size={12} /> Copy payment link</button>
+            <Link href={`/pay/${b.pay_token}`} target="_blank" className="mt-1 text-[11px] text-muted underline">Open customer pay page</Link>
           </Card>
         ) : null}
 
@@ -81,7 +81,7 @@ export default function BillPage({ params }: { params: Promise<{ id: string }> }
             <Button variant="outline" disabled={busy || !b.customer_email} onClick={() => act("email")}><Mail size={15} /> Email</Button>
             <Button variant="outline" disabled={busy || !b.customer_id} onClick={() => act("remind")}><Bell size={15} /> Reminder</Button>
             {owner ? <Button variant="outline" disabled={busy || !b.customer_id} onClick={() => act("call")}><Phone size={15} /> AI call</Button> : <span />}
-            <Button variant="soft" disabled={busy} onClick={() => act("paid")}><CheckCircle2 size={15} /> Paid mark karo</Button>
+            <Button variant="soft" disabled={busy} onClick={() => act("paid")}><CheckCircle2 size={15} /> Mark as paid</Button>
             {owner ? <Button variant="danger" disabled={busy} onClick={() => act("cancel")}><XCircle size={15} /> Cancel</Button> : null}
           </div>
         ) : null}

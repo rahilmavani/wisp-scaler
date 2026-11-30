@@ -31,12 +31,12 @@ function One({ card, onSay }: { card: AnswerCard; onSay: (t: string) => void }) 
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{card.name}</div>
           <div className="text-xs text-muted">
-            {card.due_paise > 0 ? <>Baaki <span className="font-semibold text-ink tabular">{inr(card.due_paise)}</span> · {card.oldest_days} din</> : "Kuch baaki nahi"}
+            {card.due_paise > 0 ? <>Due <span className="font-semibold text-ink tabular">{inr(card.due_paise)}</span> · {card.oldest_days} days</> : "Nothing due"}
             {card.limit_paise != null ? <> · Limit {inr(card.limit_paise)}</> : null}
           </div>
           {card.paid ? <div className="text-xs text-muted">{card.paid.label}: <span className="font-semibold text-ink tabular">{inr(card.paid.total_paise)}</span> ({card.paid.count} payments)</div> : null}
         </div>
-        {card.limit_paise != null && card.due_paise > card.limit_paise ? <Badge tone="danger">Limit cross</Badge> : null}
+        {card.limit_paise != null && card.due_paise > card.limit_paise ? <Badge tone="danger">Over limit</Badge> : null}
         <ChevronRight size={16} className="text-muted" />
       </Link>
     );
@@ -64,7 +64,7 @@ function One({ card, onSay }: { card: AnswerCard; onSay: (t: string) => void }) 
             <span className="text-right text-xs text-muted"><span className="tabular font-semibold text-ink">{inr(d.total_paise)}</span> · {d.oldest_days}d</span>
           </Link>
         ))}
-        {card.rows.length > 8 ? <Link href="/customers?filter=dues" className="block px-3 py-2 text-center text-xs font-semibold text-brand">Sab {card.rows.length} dekho</Link> : null}
+        {card.rows.length > 8 ? <Link href="/customers?filter=dues" className="block px-3 py-2 text-center text-xs font-semibold text-brand">See all {card.rows.length}</Link> : null}
       </div>
     );
     case "calls": return <CallList ids={card.ids} title={card.title} />;
@@ -117,7 +117,7 @@ export function BillMini({ bill }: { bill: BillView }) {
           {b.status === "paid" ? (
             <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-ok"><CheckCircle2 size={13} /> Paid · auto-matched</div>
           ) : (
-            <div className="mt-1 text-[11px] text-muted">UPI se scan karke pay karein</div>
+            <div className="mt-1 text-[11px] text-muted">Scan with UPI to pay</div>
           )}
         </div>
         {b.status !== "paid" && b.status !== "cancelled" ? <Qr value={b.upi_uri} size={96} /> : null}
@@ -133,7 +133,7 @@ function ApprovalMini({ id, text, status }: { id: number; text: string; status: 
     <div className="flex items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft p-3 text-sm">
       <ShieldAlert size={16} className="shrink-0 text-accent" />
       <div className="min-w-0 flex-1">{text}</div>
-      <Badge tone={s === "approved" ? "ok" : s === "rejected" ? "danger" : "warn"}>{s === "pending" ? "Owner ka wait" : s}</Badge>
+      <Badge tone={s === "approved" ? "ok" : s === "rejected" ? "danger" : "warn"}>{s === "pending" ? "Awaiting owner" : s === "approved" ? "Approved" : s === "rejected" ? "Rejected" : s}</Badge>
     </div>
   );
 }
@@ -148,8 +148,8 @@ export function ApprovalRow({ id, text, onDone }: { id: number; text: string; on
     <div className="flex items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft p-3">
       <ShieldAlert size={18} className="shrink-0 text-accent" />
       <div className="min-w-0 flex-1 text-sm">{text}</div>
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => decide(false)}>Nahi</Button>
-      <Button size="sm" disabled={busy} onClick={() => decide(true)}>Haan</Button>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => decide(false)}>Reject</Button>
+      <Button size="sm" disabled={busy} onClick={() => decide(true)}>Approve</Button>
     </div>
   );
 }

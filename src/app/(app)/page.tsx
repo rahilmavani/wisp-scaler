@@ -36,43 +36,43 @@ export default function HomePage() {
   const { say } = useAssistant();
   const [range, setRange] = useState<"d7" | "d30" | "d90">("d7");
   const hour = new Date().getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Namaste" : "Good evening";
+  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   return (
     <div>
       <div className="bg-paper px-4 pb-4 pt-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-xs text-muted">{greet}, {me.user.name.split(" ")[0]} ji</div>
+            <div className="text-xs text-muted">{greet}, {me.user.name.split(" ")[0]}</div>
             <div className="text-lg font-black">{me.shop.name}</div>
           </div>
           {data?.approvals.length ? (
             <span className="relative rounded-full bg-accent-soft p-2 text-accent"><BellRing size={20} /><span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{data.approvals.length}</span></span>
           ) : null}
         </div>
-        {me.clock.offset_days ? <div className="mt-2"><Badge tone="warn">Demo clock: +{me.clock.offset_days} din</Badge></div> : null}
+        {me.clock.offset_days ? <div className="mt-2"><Badge tone="warn">Demo clock: +{me.clock.offset_days} days</Badge></div> : null}
       </div>
 
       {!data ? <Spinner /> : data.role === "staff" ? <StaffHome data={data} /> : (
         <div className="px-4">
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <div className="col-span-2">
-              <Stat tone="brand" label="Aaj ka collection" value={inr(data.today!.total)} sub={`${data.today!.count} payments · ${data.repeat_customers} purane customers aaye`} />
+              <Stat tone="brand" label="Today's collection" value={inr(data.today!.total)} sub={`${data.today!.count} payments · ${data.repeat_customers} repeat customers`} />
             </div>
-            <Stat label="Is hafte" value={inr(data.week!.total)} sub={`${data.week!.count} payments`} />
-            <Stat label="Is mahine" value={inr(data.month!.total)} sub={`${data.month!.count} payments`} />
+            <Stat label="This week" value={inr(data.week!.total)} sub={`${data.week!.count} payments`} />
+            <Stat label="This month" value={inr(data.month!.total)} sub={`${data.month!.count} payments`} />
           </div>
 
           {data.approvals.length ? (
             <>
-              <SectionTitle>Approval chahiye</SectionTitle>
+              <SectionTitle>Needs approval</SectionTitle>
               <div className="space-y-2">{data.approvals.map((a) => <ApprovalRow key={a.id} id={a.id} text={a.text} onDone={reload} />)}</div>
             </>
           ) : null}
 
           {data.alerts?.length ? (
             <>
-              <SectionTitle>Dhyan dein</SectionTitle>
+              <SectionTitle>Needs attention</SectionTitle>
               <div className="space-y-2">
                 {data.alerts.map((a, i) => (
                   <Card key={i} className="flex items-center gap-3 !p-3">
@@ -87,15 +87,15 @@ export default function HomePage() {
             </>
           ) : null}
 
-          <SectionTitle action={data.to_call.length ? <Button size="sm" variant="soft" onClick={() => say("Jinka 15 din se zyada baaki hai, sabko yaad dila do")}><Phone size={14} /> Sabko call</Button> : null}>Aaj kisko call karein</SectionTitle>
+          <SectionTitle action={data.to_call.length ? <Button size="sm" variant="soft" onClick={() => say("Jinka 15 din se zyada baaki hai, sabko yaad dila do")}><Phone size={14} /> Call all</Button> : null}>Who to call today</SectionTitle>
           <Card className="!p-0">
-            {data.promised.length === 0 && data.to_call.length === 0 ? <Empty>Aaj koi call baaki nahi.</Empty> : null}
+            {data.promised.length === 0 && data.to_call.length === 0 ? <Empty>No calls pending today.</Empty> : null}
             {data.promised.map((p) => (
               <Link key={`p${p.customer_id}`} href={`/customers/${p.customer_id}`} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
                 <Avatar name={p.name} size={34} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{p.name}</div>
-                  <div className="text-xs text-brand-ink">Call pe promise: {fmtDate(p.promised_date)}</div>
+                  <div className="text-xs text-brand-ink">Promised to pay: {fmtDate(p.promised_date)}</div>
                 </div>
                 <Badge tone="brand">Promise</Badge>
               </Link>
@@ -105,7 +105,7 @@ export default function HomePage() {
                 <Avatar name={d.name} size={34} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{d.name}</div>
-                  <div className="text-xs text-muted">{d.oldest_days} din se baaki</div>
+                  <div className="text-xs text-muted">Due for {d.oldest_days} days</div>
                 </div>
                 <span className="tabular text-sm font-bold">{inr(d.total_paise)}</span>
               </Link>
@@ -115,24 +115,24 @@ export default function HomePage() {
           <SectionTitle action={
             <div className="flex rounded-lg bg-paper p-0.5 text-xs font-semibold">
               {(["d7", "d30", "d90"] as const).map((r) => (
-                <button key={r} onClick={() => setRange(r)} className={clsx("rounded-md px-2 py-1", range === r ? "bg-brand text-white" : "text-muted")}>{r.slice(1)} din</button>
+                <button key={r} onClick={() => setRange(r)} className={clsx("rounded-md px-2 py-1", range === r ? "bg-brand text-white" : "text-muted")}>{r.slice(1)} days</button>
               ))}
             </div>
-          }>Sale</SectionTitle>
+          }>Sales</SectionTitle>
           <Card>
             <Bars points={data.trend![range].map((p) => ({ label: fmtDate(p.day), value: p.total_paise }))} />
           </Card>
 
-          <SectionTitle>Busy time (roz ka average)</SectionTitle>
+          <SectionTitle>Busy hours (daily average)</SectionTitle>
           <Card><HourBars points={data.peak!} /></Card>
 
-          <SectionTitle action={<Link href="/customers?filter=dues" className="text-xs font-semibold text-brand">Sab dekho</Link>}>Baaki payments · {inr(data.dues_total_paise)}</SectionTitle>
+          <SectionTitle action={<Link href="/customers?filter=dues" className="text-xs font-semibold text-brand">See all</Link>}>Pending dues · {inr(data.dues_total_paise)}</SectionTitle>
           <Card className="!p-0">
             {data.dues.map((d) => (
               <Link key={d.customer_id} href={`/customers/${d.customer_id}`} className="flex items-center justify-between border-b border-line px-3 py-2.5 last:border-0">
                 <div className="min-w-0">
                   <div className="truncate text-sm font-semibold">{d.name}</div>
-                  <div className="text-xs text-muted">{d.oldest_days} din{d.credit_limit_paise != null && d.total_paise > d.credit_limit_paise ? " · limit cross" : ""}</div>
+                  <div className="text-xs text-muted">{d.oldest_days} days{d.credit_limit_paise != null && d.total_paise > d.credit_limit_paise ? " · over limit" : ""}</div>
                 </div>
                 <span className={clsx("tabular text-sm font-bold", d.oldest_days > 15 && "text-danger")}>{inr(d.total_paise)}</span>
               </Link>
@@ -141,7 +141,7 @@ export default function HomePage() {
 
           {data.staff?.length ? (
             <>
-              <SectionTitle>Staff · aaj</SectionTitle>
+              <SectionTitle>Staff · today</SectionTitle>
               <Card className="!p-0">
                 {data.staff.map((s) => (
                   <div key={s.id} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
@@ -149,7 +149,7 @@ export default function HomePage() {
                     <div className="flex-1 text-sm font-semibold">{s.name}</div>
                     <div className="text-right text-xs text-muted">
                       <div>{s.bills} bills · <span className="tabular text-ink">{inr(s.billed_paise)}</span></div>
-                      <div>Udhaar <span className="tabular text-ink">{inr(s.udhaar_paise)}</span> · Collect <span className="tabular text-ink">{inr(s.collected_paise)}</span></div>
+                      <div>Credit <span className="tabular text-ink">{inr(s.udhaar_paise)}</span> · Collected <span className="tabular text-ink">{inr(s.collected_paise)}</span></div>
                     </div>
                   </div>
                 ))}
@@ -170,20 +170,20 @@ function StaffHome({ data }: { data: HomeData }) {
   return (
     <div className="px-4">
       <div className="mt-3 grid grid-cols-2 gap-2.5">
-        <Stat tone="brand" label="Aapke bills aaj" value={String(data.me?.bills ?? 0)} sub={inr(data.me?.billed_paise ?? 0)} />
-        <Stat label="Udhaar diya" value={inr(data.me?.udhaar_paise ?? 0)} sub={`${data.me?.udhaar_count ?? 0} entries`} />
+        <Stat tone="brand" label="Your bills today" value={String(data.me?.bills ?? 0)} sub={inr(data.me?.billed_paise ?? 0)} />
+        <Stat label="Credit given" value={inr(data.me?.udhaar_paise ?? 0)} sub={`${data.me?.udhaar_count ?? 0} entries`} />
       </div>
       <Card className="mt-3 flex items-start gap-3 !bg-accent-soft">
         <AlertTriangle size={18} className="mt-0.5 shrink-0 text-accent" />
-        <div className="text-sm">Staff mode: aap bill, udhaar aur payment likh sakte ho. Limit se zyada udhaar owner ke approval ke baad hi likha jayega.</div>
+        <div className="text-sm">Staff mode: you can add bills, credit and payments. Credit above the limit needs the owner’s approval.</div>
       </Card>
-      <SectionTitle>Bol ke dekho</SectionTitle>
+      <SectionTitle>Try saying</SectionTitle>
       <div className="flex flex-wrap gap-2">
         {["Ramesh ko 200 udhaar likho", "2 kilo cheeni, ek Fortune tel, Verma ji ke liye", "Sunita ne 500 diye", "Ramesh Patel ka kitna baaki hai"].map((p) => (
           <button key={p} onClick={() => say(p)} className="rounded-full border border-line bg-paper px-3 py-1.5 text-[13px]">“{p}”</button>
         ))}
       </div>
-      <SectionTitle>Baaki payments</SectionTitle>
+      <SectionTitle>Pending dues</SectionTitle>
       <Card className="!p-0">
         {data.dues.map((d) => (
           <Link key={d.customer_id} href={`/customers/${d.customer_id}`} className="flex items-center justify-between border-b border-line px-3 py-2.5 last:border-0">

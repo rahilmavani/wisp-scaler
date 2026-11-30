@@ -39,7 +39,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
     setMsg("");
     try {
       await api(`/api/customers/${c.id}/call`, { method: "POST" });
-      setMsg("Call lag raha hai. Neeche 'Calls' mein dekho.");
+      setMsg("Calling now. See 'Calls' below.");
       void reload();
     } catch (e) { setMsg((e as Error).message); }
   };
@@ -69,17 +69,17 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
         <Card className={clsx("mt-3", due.total_paise > 0 && "border-accent/40")}>
           <div className="flex items-start justify-between">
             <div>
-              <div className="text-xs text-muted">Baaki</div>
+              <div className="text-xs text-muted">Due</div>
               <div className={clsx("tabular text-2xl font-black", due.total_paise > 0 ? "text-ink" : "text-ok")}>{inr(due.total_paise)}</div>
               <div className="text-xs text-muted">
-                {due.total_paise > 0 ? `${due.oldest_days} din se` : "Sab clear"}
-                {due.udhaar_paise && due.bills_paise ? ` · udhaar ${inr(due.udhaar_paise)} + bills ${inr(due.bills_paise)}` : ""}
+                {due.total_paise > 0 ? `For ${due.oldest_days} days` : "All clear"}
+                {due.udhaar_paise && due.bills_paise ? ` · credit ${inr(due.udhaar_paise)} + bills ${inr(due.bills_paise)}` : ""}
               </div>
             </div>
             <div className="text-right">
-              <div className="text-xs text-muted">Udhaar limit</div>
+              <div className="text-xs text-muted">Credit limit</div>
               <div className="tabular text-sm font-bold">{due.credit_limit_paise != null ? inr(due.credit_limit_paise) : "—"}</div>
-              {due.credit_limit_paise != null && due.total_paise > due.credit_limit_paise ? <Badge tone="danger">Limit cross</Badge> : null}
+              {due.credit_limit_paise != null && due.total_paise > due.credit_limit_paise ? <Badge tone="danger">Over limit</Badge> : null}
             </div>
           </div>
           {due.credit_limit_paise != null ? (
@@ -89,8 +89,8 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           ) : null}
           <div className="mt-3 flex gap-2">
             <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="₹ amount" className="!h-10" />
-            <Button size="md" variant="outline" onClick={() => quick("udhaar")}>Udhaar</Button>
-            <Button size="md" variant="soft" onClick={() => quick("payment")}>Mila</Button>
+            <Button size="md" variant="outline" onClick={() => quick("udhaar")}>Credit</Button>
+            <Button size="md" variant="soft" onClick={() => quick("payment")}>Received</Button>
           </div>
           {due.total_paise > 0 ? (
             <div className="mt-2 flex gap-2">
@@ -102,12 +102,12 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
         </Card>
 
         <div className="mt-3 grid grid-cols-2 gap-2.5">
-          <Stat label="Total diya" value={inr(p.total_paid_paise)} sub={`${p.payments_count} payments`} />
+          <Stat label="Total paid" value={inr(p.total_paid_paise)} sub={`${p.payments_count} payments`} />
           <Stat label="Last payment" value={p.last_paid_at ? fmtDate(p.last_paid_at) : "—"} sub={p.usual_amount_paise ? `Usually ${inr(p.usual_amount_paise)}` : undefined} />
         </div>
         {p.habit ? <Card className="mt-2.5 !p-3 text-sm"><span className="text-muted">Payment habit: </span><span className="font-semibold">{p.habit}</span></Card> : null}
 
-        <SectionTitle>Pichhle 6 mahine</SectionTitle>
+        <SectionTitle>Last 6 months</SectionTitle>
         <Card>
           <div className="flex h-24 items-end gap-2">
             {p.months.map((m) => {
@@ -125,18 +125,18 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
 
         {owner ? (
           <>
-            <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => setRecurring((v) => !v)}>{p.recurring.length ? "Badlo" : "Set karo"}</Button>}>Recurring due</SectionTitle>
+            <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => setRecurring((v) => !v)}>{p.recurring.length ? "Change" : "Set up"}</Button>}>Recurring due</SectionTitle>
             {recurring ? <RecurringForm id={c.id} onDone={() => { setRecurring(false); void reload(); }} /> : null}
             {p.recurring.length ? p.recurring.map((r) => (
               <Card key={r.id} className="flex items-center gap-3 !p-3">
                 <Repeat size={18} className="text-brand" />
                 <div className="flex-1 text-sm">
-                  <span className="font-semibold tabular">{inr(r.amount_paise)}</span> {r.frequency === "monthly" ? `har mahine ${r.day} tareekh` : `har hafte (${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][r.day % 7]})`}
-                  <div className="text-xs text-muted">Bill 3 din pehle · grace {r.grace_days} din{r.call_remind ? " · unpaid ho to call" : ""}</div>
+                  <span className="font-semibold tabular">{inr(r.amount_paise)}</span> {r.frequency === "monthly" ? `every month on the ${r.day}` : `every week (${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][r.day % 7]})`}
+                  <div className="text-xs text-muted">Bill 3 days before · grace {r.grace_days} days{r.call_remind ? " · call if unpaid" : ""}</div>
                 </div>
-                <Button size="sm" variant="ghost" onClick={async () => { await api(`/api/customers/${c.id}/recurring`, { method: "DELETE" }); void reload(); }}>Band</Button>
+                <Button size="sm" variant="ghost" onClick={async () => { await api(`/api/customers/${c.id}/recurring`, { method: "DELETE" }); void reload(); }}>Stop</Button>
               </Card>
-            )) : !recurring ? <Card className="!p-3 text-sm text-muted">Koi recurring nahi. Bol ke bhi set kar sakte ho: “{first} ka har mahine 1 tareekh ko 800”.</Card> : null}
+            )) : !recurring ? <Card className="!p-3 text-sm text-muted">No recurring dues. Try saying: “{first} ka har mahine 1 tareekh ko 800”.</Card> : null}
           </>
         ) : null}
 
@@ -146,7 +146,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
             <Card className="!p-0">
               {p.calls.map((k) => (
                 <div key={k.id} className="border-b border-line px-3 py-2.5 text-sm last:border-0">
-                  <div className="flex justify-between"><span className="font-semibold">{k.outcome === "will_pay" ? "Promise kiya" : k.status === "no_answer" ? "Phone nahi uthaya" : k.status === "ringing" || k.status === "talking" ? "Call chal raha hai" : "Call"}</span><span className="text-xs text-muted">{fmtDateTime(k.created_at)}</span></div>
+                  <div className="flex justify-between"><span className="font-semibold">{k.outcome === "will_pay" ? "Promised to pay" : k.status === "no_answer" ? "No answer" : k.status === "ringing" || k.status === "talking" ? "Call in progress" : "Call"}</span><span className="text-xs text-muted">{fmtDateTime(k.created_at)}</span></div>
                   {k.summary ? <div className="text-xs text-muted">{k.summary}</div> : null}
                 </div>
               ))}
@@ -154,20 +154,20 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           </>
         ) : null}
 
-        <SectionTitle>Udhaar khata</SectionTitle>
+        <SectionTitle>Credit ledger</SectionTitle>
         {p.ledger.length ? (
           <Card className="!p-0">
             {p.ledger.map((l) => (
               <div key={l.id} className="flex items-center justify-between border-b border-line px-3 py-2.5 last:border-0">
                 <div>
-                  <div className="text-sm font-semibold">{l.kind === "udhaar" ? "Udhaar diya" : "Wapas mila"}{l.note ? <span className="font-normal text-muted"> · {l.note}</span> : null}</div>
-                  <div className="text-[11px] text-muted">{fmtDateTime(l.created_at)}{l.by ? ` · ${l.by} ne likha` : ""}</div>
+                  <div className="text-sm font-semibold">{l.kind === "udhaar" ? "Credit given" : "Paid back"}{l.note ? <span className="font-normal text-muted"> · {l.note}</span> : null}</div>
+                  <div className="text-[11px] text-muted">{fmtDateTime(l.created_at)}{l.by ? ` · by ${l.by}` : ""}</div>
                 </div>
                 <span className={clsx("tabular text-sm font-bold", l.kind === "udhaar" ? "text-danger" : "text-ok")}>{l.kind === "udhaar" ? "+" : "−"}{inr(l.amount_paise)}</span>
               </div>
             ))}
           </Card>
-        ) : <Card className="!p-3 text-sm text-muted">Koi udhaar entry nahi.</Card>}
+        ) : <Card className="!p-3 text-sm text-muted">No credit entries.</Card>}
 
         <SectionTitle>Bills</SectionTitle>
         {p.bills.length ? (
@@ -179,15 +179,15 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
               </Link>
             ))}
           </Card>
-        ) : <Card className="!p-3 text-sm text-muted">Koi bill nahi.</Card>}
+        ) : <Card className="!p-3 text-sm text-muted">No bills.</Card>}
 
         <SectionTitle>Payments</SectionTitle>
-        {p.payments.length ? <PaymentsList rows={p.payments} showDate /> : <Empty>Abhi tak koi payment nahi.</Empty>}
+        {p.payments.length ? <PaymentsList rows={p.payments} showDate /> : <Empty>No payments yet.</Empty>}
 
         {owner ? (
           <div className="mt-5 pb-4">
             {merging ? <MergeBox id={c.id} name={c.name} onDone={() => setMerging(false)} /> : (
-              <Button size="sm" variant="ghost" onClick={() => setMerging(true)}><Merge size={14} /> Duplicate customer ko merge karo</Button>
+              <Button size="sm" variant="ghost" onClick={() => setMerging(true)}><Merge size={14} /> Merge a duplicate customer</Button>
             )}
           </div>
         ) : null}
@@ -217,7 +217,7 @@ function EditCustomer({ p, owner, onDone }: { p: Profile; owner: boolean; onDone
   };
   return (
     <Card className="mt-3 space-y-2">
-      <div><Label>Naam</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+      <div><Label>Name</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
       <div className="grid grid-cols-2 gap-2">
         <div><Label>Phone</Label><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" /></div>
         <div><Label>Email</Label><Input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
@@ -225,8 +225,8 @@ function EditCustomer({ p, owner, onDone }: { p: Profile; owner: boolean; onDone
       <div><Label>Notes</Label><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
       {owner ? (
         <>
-          <div><Label>Udhaar limit (₹, khali = koi limit nahi)</Label><Input value={f.limit} onChange={(e) => setF({ ...f, limit: e.target.value.replace(/[^\d]/g, "") })} inputMode="numeric" /></div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.dnc} onChange={(e) => setF({ ...f, dnc: e.target.checked })} /> Is customer ko AI call mat karo</label>
+          <div><Label>Credit limit (₹, blank = no limit)</Label><Input value={f.limit} onChange={(e) => setF({ ...f, limit: e.target.value.replace(/[^\d]/g, "") })} inputMode="numeric" /></div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.dnc} onChange={(e) => setF({ ...f, dnc: e.target.checked })} /> Don’t AI-call this customer</label>
         </>
       ) : null}
       {err ? <div className="text-xs text-danger">{err}</div> : null}
@@ -241,15 +241,15 @@ function RecurringForm({ id, onDone }: { id: number; onDone: () => void }) {
     <Card className="mb-2 space-y-2">
       <div className="grid grid-cols-2 gap-2">
         <div><Label>Amount (₹)</Label><Input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^\d]/g, "") })} inputMode="numeric" /></div>
-        <div><Label>Kitni baar</Label>
+        <div><Label>How often</Label>
           <select value={f.frequency} onChange={(e) => setF({ ...f, frequency: e.target.value })} className="h-11 w-full rounded-xl border border-line bg-paper px-2">
-            <option value="monthly">Har mahine</option><option value="weekly">Har hafte</option>
+            <option value="monthly">Every month</option><option value="weekly">Every week</option>
           </select>
         </div>
-        <div><Label>{f.frequency === "monthly" ? "Tareekh (1-31)" : "Din (0=Sun … 6=Sat)"}</Label><Input value={f.day} onChange={(e) => setF({ ...f, day: e.target.value.replace(/[^\d]/g, "") })} inputMode="numeric" /></div>
-        <div><Label>Grace (din)</Label><Input value={f.grace} onChange={(e) => setF({ ...f, grace: e.target.value.replace(/[^\d]/g, "") })} inputMode="numeric" /></div>
+        <div><Label>{f.frequency === "monthly" ? "Date (1-31)" : "Day (0=Sun … 6=Sat)"}</Label><Input value={f.day} onChange={(e) => setF({ ...f, day: e.target.value.replace(/[^\d]/g, "") })} inputMode="numeric" /></div>
+        <div><Label>Grace (days)</Label><Input value={f.grace} onChange={(e) => setF({ ...f, grace: e.target.value.replace(/[^\d]/g, "") })} inputMode="numeric" /></div>
       </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.call} onChange={(e) => setF({ ...f, call: e.target.checked })} /> Unpaid rahe to AI call karo</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.call} onChange={(e) => setF({ ...f, call: e.target.checked })} /> AI call if still unpaid</label>
       <div className="flex gap-2">
         <Button onClick={async () => { await api(`/api/customers/${id}/recurring`, { body: { amount_rupees: Number(f.amount), frequency: f.frequency, day: Number(f.day), grace_days: Number(f.grace), call_remind: f.call } }); onDone(); }}>Save</Button>
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
@@ -263,8 +263,8 @@ function MergeBox({ id, name, onDone }: { id: number; name: string; onDone: () =
   const { data } = useApi<{ customers: CustomerRow[] }>(`/api/customers?q=${encodeURIComponent(q)}`);
   return (
     <Card className="space-y-2">
-      <div className="text-sm"><span className="font-semibold">{name}</span> ki saari history kis customer mein jodni hai?</div>
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer dhundho" />
+      <div className="text-sm"><span className="font-semibold">{name}</span>: merge all history into which customer?</div>
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" />
       <div className="max-h-48 overflow-y-auto">
         {(data?.customers ?? []).filter((c) => c.id !== id).slice(0, 8).map((c) => (
           <button key={c.id} onClick={async () => { await api(`/api/customers/${id}/merge`, { body: { into: c.id } }); location.href = `/customers/${c.id}`; }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-bg">

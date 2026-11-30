@@ -43,6 +43,7 @@ const T: Record<string, T> = {
   quotes_result: { hi: ["{lines}. {savings} Order kar du?", "{lines}. {savings} Order कर दूँ?"], en: "{lines}. {savings} Place the order?" },
   quotes_savings: { hi: ["Sab {regular} se lete to {amount} zyada lagte.", "सब {regular} से लेते तो {amount} ज़्यादा लगते."], en: "That saves {amount} compared with buying everything from {regular}." },
   quotes_nosavings: { hi: ["{regular} hi sabse sasta hai.", "{regular} ही सबसे सस्ता है."], en: "{regular} is already the cheapest." },
+  item_tie: { hi: ["{item} ka rate {other} jaisa hi, par {supplier} jaldi deliver karega", "{item} का rate {other} जैसा ही, पर {supplier} जल्दी deliver करेगा"], en: "{item} costs the same at {other}, but {supplier} delivers sooner" },
   item_cheapest: { hi: ["{item} {supplier} se sasta", "{item} {supplier} से सस्ता"], en: "{item} is cheapest at {supplier}" },
   match_confirm: { hi: ["{supplier} ko call karke best rate match karne bolu?", "{supplier} को call करके best rate match करने बोलूँ?"], en: "Call {supplier} and ask them to match the best rate?" },
   match_started: { hi: ["{supplier} ko call kar raha hoon.", "{supplier} को call कर रहा हूँ."], en: "Calling {supplier}." },

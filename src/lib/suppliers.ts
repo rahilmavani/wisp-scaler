@@ -92,6 +92,7 @@ async function placeRealSupplierCall(callId: number, s: Supplier, want: WantLine
       body: JSON.stringify({
         app_config: {
           app_id: e.SARVAM_SUPPLIER_APP_ID,
+          app_version: e.SARVAM_SUPPLIER_APP_VERSION ? Number(e.SARVAM_SUPPLIER_APP_VERSION) : undefined,
           connection_config: { connection_id: e.SARVAM_CONNECTION_ID, agent_phone_number: e.SARVAM_AGENT_PHONE },
           agent_variables: { supplier_name: s.name, merchant_name: getSetting("shop_name"), items_list: wantText(want) },
         },
@@ -107,6 +108,14 @@ async function placeRealSupplierCall(callId: number, s: Supplier, want: WantLine
   }
 }
 
+/** The delivery promise as the supplier says it on the call (Hinglish). */
+function spokenDelivery(d: string): string {
+  return ({ "tomorrow morning": "Kal subah", "today evening": "Aaj shaam", "in 2 days": "2 din mein" } as Record<string, string>)[d.toLowerCase()] ?? d;
+}
+
+const rupees = (p: number) => `₹${(p / 100).toString().replace(/\.0$/, "")}`;
+const perUnit = (u: string) => (u === "kg" ? "kg" : u);
+
 function runDemoSupplierCall(callId: number, s: Supplier, want: WantLine[], requestId: number, startDelay: number): void {
   const shop = getSetting("shop_name");
   const lines: QuoteLine[] = want.map((w) => ({ name: w.name, qty: w.qty, unit: w.unit, price_paise: demoPrice(s, w.name, requestId) }));
@@ -118,7 +127,7 @@ function runDemoSupplierCall(callId: number, s: Supplier, want: WantLine[], requ
     { role: "agent", text: `Namaste ${s.name.split(" ")[0]} ji, ${shop} se bol rahe hain. Humein ${wantText(want)} chahiye. Aapka rate kya chal raha hai?` },
     { role: "supplier", text: `${priceText}.` },
     { role: "agent", text: "Delivery kab tak ho jayegi, aur payment ke liye kitne din milenge?" },
-    { role: "supplier", text: `${s.delivery} aa jayega. ${credit[0].toUpperCase()}${credit.slice(1)}.` },
+    { role: "supplier", text: `${spokenDelivery(s.delivery)} aa jayega. ${credit[0].toUpperCase()}${credit.slice(1)}.` },
     { role: "agent", text: "Theek hai, dhanyavaad. Order confirm karke batate hain." },
   ];
   let delay = 1500 + startDelay;
@@ -127,7 +136,9 @@ function runDemoSupplierCall(callId: number, s: Supplier, want: WantLine[], requ
     delay += 1300 + line.text.length * 22;
   }
   setTimeout(() => {
-    saveQuote(callId, lines, s.delivery, s.credit_days, "done", `${priceText}. ${s.delivery}, ${credit}.`);
+    const priceEn = lines.map((l) => (l.price_paise == null ? `${l.name} not available` : `${l.name} ${rupees(l.price_paise)}/${perUnit(l.unit)}`)).join(", ");
+    const creditEn = s.credit_days ? `${s.credit_days} days credit` : "cash only";
+    saveQuote(callId, lines, s.delivery, s.credit_days, "done", `${priceEn}. Delivery ${s.delivery.toLowerCase()}, ${creditEn}.`);
   }, delay + 500);
 }
 
@@ -185,6 +196,18 @@ function maybeFinishRequest(requestId: number): void {
   emit({ type: "quotes", requestId, status: "done" });
 }
 
+/** How soon a delivery promise is: today < tomorrow < in N days < unknown. Used to break price ties. */
+export function deliveryRank(d: string | null | undefined): number {
+  const t = (d ?? "").toLowerCase();
+  if (!t) return 99;
+  if (/today|aaj|same day|tonight|shaam/.test(t)) return 0;
+  if (/tomorrow|kal/.test(t)) return 1;
+  const n = t.match(/(\d+)\s*(day|din)/);
+  if (n) return Number(n[1]);
+  if (/parso/.test(t)) return 2;
+  return 50;
+}
+
 export function compare(requestId: number): Comparison {
   const req = one<{ items: string }>("select items from quote_requests where id = ?", requestId);
   const want = req ? (JSON.parse(req.items) as WantLine[]) : [];
@@ -199,8 +222,13 @@ export function compare(requestId: number): Comparison {
   const rows = want.map((w) => {
     const prices = [...latest.entries()].map(([sid, q]) => ({ supplier_id: sid, price_paise: q.lines.find((l) => l.name === w.name)?.price_paise ?? null }));
     const valid = prices.filter((p) => p.price_paise != null) as { supplier_id: number; price_paise: number }[];
-    // Ties go to the regular supplier.
-    valid.sort((a, b) => a.price_paise - b.price_paise || (sup.get(b.supplier_id)?.is_regular ?? 0) - (sup.get(a.supplier_id)?.is_regular ?? 0));
+    // Same price: sooner delivery wins, then more credit days, then the regular supplier.
+    const q = (id: number) => latest.get(id)!;
+    valid.sort((a, b) =>
+      a.price_paise - b.price_paise ||
+      deliveryRank(q(a.supplier_id).delivery) - deliveryRank(q(b.supplier_id).delivery) ||
+      (q(b.supplier_id).credit_days ?? 0) - (q(a.supplier_id).credit_days ?? 0) ||
+      (sup.get(b.supplier_id)?.is_regular ?? 0) - (sup.get(a.supplier_id)?.is_regular ?? 0));
     return { name: w.name, qty: w.qty, unit: w.unit, prices, best_supplier_id: valid[0]?.supplier_id ?? null };
   });
   const supplierRows = [...latest.entries()].map(([sid, q]) => {
@@ -244,7 +272,7 @@ export function latestRequestId(): number | null {
 /** Ask one supplier to match the best price on the items where someone else was cheaper. */
 export function askToMatch(requestId: number, supplierId: number): number {
   const req = quoteRequest(requestId);
-  if (!req?.result) throw new Error("Pehle rates aane do");
+  if (!req?.result) throw new Error("Wait for the rates first");
   const s = suppliers().find((x) => x.id === supplierId)!;
   const targets = req.result.rows.filter((r) => r.best_supplier_id !== supplierId && r.best_supplier_id != null);
   const mine = all<{ lines: string }>("select lines from quotes where request_id = ? and supplier_id = ? order by id desc limit 1", requestId, supplierId)[0];
@@ -275,7 +303,7 @@ export function askToMatch(requestId: number, supplierId: number): number {
   const script: Line[] = [
     { role: "agent", text: `Namaste ${s.name.split(" ")[0]} ji, ${getSetting("shop_name")} se. Doosri jagah ${askText} mil raha hai. Aap match kar sakte hain?` },
     { role: "supplier", text: reply },
-    { role: "agent", text: "Bahut dhanyavaad, order aap hi ko denge." },
+    { role: "agent", text: "Bahut dhanyavaad. Order confirm karke batate hain." },
   ];
   let delay = 1500;
   for (const line of script) {
@@ -288,20 +316,23 @@ export function askToMatch(requestId: number, supplierId: number): number {
       return a ? { ...l, price_paise: a.best } : l;
     });
     // Items this supplier hadn't quoted stay as they were.
-    saveQuote(id, updated, s.delivery, s.credit_days, "done", reply);
+    const summary = yes.length
+      ? `Matched ${yes.map((a) => `${a.name} at ${rupees(a.best)}/${perUnit(a.unit)}`).join(", ")}${no.length ? `; won't lower ${no.map((a) => a.name).join(", ")}` : ""}.`
+      : "Couldn't match the best rate.";
+    saveQuote(id, updated, s.delivery, s.credit_days, "done", summary);
   }, delay + 500);
   return id;
 }
 
 export function placeOrders(requestId: number, mode: "best" | number, userId: number): { orders: { supplier: string; total_paise: number; whatsapp_url: string }[] } {
   const req = quoteRequest(requestId);
-  if (!req?.result) throw new Error("Rates abhi aaye nahi");
+  if (!req?.result) throw new Error("Rates haven't come in yet");
   const plan =
     mode === "best"
       ? req.result.plan
       : (() => {
           const s = req.result.suppliers.find((x) => x.id === mode);
-          if (!s) throw new Error("Supplier ka quote nahi hai");
+          if (!s) throw new Error("No quote from this supplier");
           const lines = req.result.rows.map((r) => ({ name: r.name, qty: r.qty, unit: r.unit, price_paise: r.prices.find((p) => p.supplier_id === mode)?.price_paise ?? null }));
           return [{ supplier_id: mode, name: s.name, lines, total_paise: s.total_paise }];
         })();

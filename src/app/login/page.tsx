@@ -39,7 +39,7 @@ export default function LoginPage() {
           <div className="text-xs text-muted">{shop}</div>
         </div>
       </div>
-      <h1 className="mt-8 text-2xl font-bold">Kaun login kar raha hai?</h1>
+      <h1 className="mt-8 text-2xl font-bold">Who’s logging in?</h1>
       <div className="mt-4 flex gap-3">
         {users.map((u) => (
           <button key={u.id} onClick={() => { setSel(u); setPin(""); setErr(""); }} className={clsx("flex flex-1 flex-col items-center gap-1.5 rounded-2xl border p-3", sel?.id === u.id ? "border-brand bg-brand-soft" : "border-line")}>

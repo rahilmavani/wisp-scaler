@@ -17,8 +17,8 @@ export const POST = route<P<{ id: string; action: string }>>("user", async (req,
     case "cancel": await requireOwner(); cancelBill(id); return { bill: billView(id) };
     case "call": {
       await requireOwner();
-      if (!b.customer_id) return Response.json({ error: "Bill pe customer nahi hai" }, { status: 400 });
-      if (!withinCallHours()) return Response.json({ error: "Abhi call ka time nahi hai" }, { status: 400 });
+      if (!b.customer_id) return Response.json({ error: "This bill has no customer" }, { status: 400 });
+      if (!withinCallHours()) return Response.json({ error: "Outside calling hours" }, { status: 400 });
       return { call_id: await callCustomer(b.customer_id, { billId: id }) };
     }
   }

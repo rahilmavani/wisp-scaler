@@ -107,7 +107,7 @@ export function recordPayment(customerId: number, amountPaise: number, method: s
     if (balance > 0) ledgerId = addLedger(customerId, "payment", amountPaise, method === "cash" ? "Cash" : "UPI", userId);
     const { id } = run(
       "insert into payments (customer_id, amount_paise, method, paid_at, label, category, created_by) values (?, ?, ?, ?, ?, ?, ?)",
-      customerId, amountPaise, method, now(), balance > 0 ? "Udhaar wapas" : "Payment", balance > 0 ? "Udhaar payment" : "Payment", userId,
+      customerId, amountPaise, method, now(), balance > 0 ? "Credit repaid" : "Payment", balance > 0 ? "Credit payment" : "Payment", userId,
     );
     emit({ type: "payment", customerId, amount: amountPaise });
     return { ledgerId, paymentId: id };
@@ -188,16 +188,16 @@ export function profile(id: number): Profile | null {
     const hours = recent.map((p) => istHour(p.paid_at) + new Date(p.paid_at).getUTCMinutes() / 60);
     const hourMed = median(hours.map((h) => Math.round(h * 4) / 4))!;
     const amt = usual ? `₹${Math.round(usual / 100)}` : "";
-    if (perWeek >= 4.5) habit = `${amt} roz, around ${fmtHour(hourMed)}`;
+    if (perWeek >= 4.5) habit = `${amt} daily, around ${fmtHour(hourMed)}`;
     else if (perWeek >= 0.8) {
       const dows = recent.map((p) => new Date(p.paid_at + 5.5 * 3600_000).getUTCDay());
       const counts = new Map<number, number>();
       dows.forEach((d) => counts.set(d, (counts.get(d) ?? 0) + 1));
       const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
       habit = top && top[1] / dows.length > 0.5
-        ? `${amt} har ${DOW[top[0]]}, around ${fmtHour(hourMed)}`
-        : `${amt} hafte mein ${Math.round(perWeek)} baar`;
-    } else habit = `${amt} kabhi kabhi`;
+        ? `${amt} every ${DOW[top[0]]}, around ${fmtHour(hourMed)}`
+        : `${amt}, ${Math.round(perWeek)} times a week`;
+    } else habit = `${amt} now and then`;
     if (perWeek >= 4.5 || (perWeek >= 0.8 && recent.length >= 8)) badges.push("Regular");
   }
   const lastPaid = payments[0]?.paid_at ?? null;

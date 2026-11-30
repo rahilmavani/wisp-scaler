@@ -531,7 +531,14 @@ export async function quotesSummary(user: User, requestId: number, langHint: Lan
   const r = req.result;
   const parts: Said[] = r.rows
     .filter((row) => row.best_supplier_id != null)
-    .map((row) => say("item_cheapest", ctx.tl, { item: row.name, supplier: r.suppliers.find((s) => s.id === row.best_supplier_id)!.name.split(" ")[0] }));
+    .map((row) => {
+      const short = (id: number) => r.suppliers.find((s) => s.id === id)!.name.split(" ")[0];
+      const best = row.prices.find((p) => p.supplier_id === row.best_supplier_id)!.price_paise;
+      const tied = row.prices.find((p) => p.supplier_id !== row.best_supplier_id && p.price_paise === best);
+      return tied
+        ? say("item_tie", ctx.tl, { item: row.name, supplier: short(row.best_supplier_id!), other: short(tied.supplier_id) })
+        : say("item_cheapest", ctx.tl, { item: row.name, supplier: short(row.best_supplier_id!) });
+    });
   const lines = { display: parts.map((p) => p.display).join(", "), speech: parts.map((p) => p.speech).join(", ") };
   const regular = r.suppliers.find((s) => s.is_regular);
   const savings = r.savings_paise > 0 && regular
@@ -606,7 +613,7 @@ async function execute(action: Action, ctx: Ctx, intent: Intent): Promise<Turn> 
       const c = getCustomer(action.customerId)!;
       return reply(ctx, say("recurring_done", tl), [{
         type: "summary", title: `${c.name} · recurring`,
-        lines: [`${inr(action.amount)} ${action.frequency === "monthly" ? `har mahine ${action.day} tareekh` : `har ${weekday(action.day % 7, "hi").display}`}`, "Bill 3 din pehle jayega", "Grace 3 din, phir ek reminder"],
+        lines: [`${inr(action.amount)} ${action.frequency === "monthly" ? `every month on day ${action.day}` : `every ${weekday(action.day % 7, "en").display}`}`, "Bill goes out 3 days before", "3 days grace, then one reminder"],
       }], { undo });
     }
     case "remind": {

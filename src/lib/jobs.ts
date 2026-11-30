@@ -64,7 +64,7 @@ export function runJobs(): { created: string[]; overdue: number[] } {
         userId: null, recurringId: s.id, dueDate: due, createdAt: Math.min(now(), due - 3 * DAY + 10 * 3_600_000),
       });
       run("update bills set sent_via = 'whatsapp' where id = ?", b.id);
-      run("insert into bill_events (bill_id, at, kind, text) values (?, ?, 'sent', 'Bill apne aap WhatsApp pe bheja (recurring)')", b.id, now());
+      run("insert into bill_events (bill_id, at, kind, text) values (?, ?, 'sent', 'Sent automatically on WhatsApp (recurring)')", b.id, now());
       created.push(b.number);
     }
   }

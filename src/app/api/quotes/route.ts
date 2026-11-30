@@ -8,6 +8,6 @@ export const POST = route("owner", async (req, _ctx, user) => {
     const it = findItem(i.name);
     return { name: it?.name ?? i.name, qty: i.qty, unit: it?.unit ?? "piece", item_id: it?.id ?? null };
   });
-  if (!want.length) return Response.json({ error: "Items chahiye" }, { status: 400 });
+  if (!want.length) return Response.json({ error: "Items are required" }, { status: 400 });
   return startQuoteRequest(want, user!.id);
 });

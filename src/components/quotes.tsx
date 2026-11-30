@@ -68,8 +68,8 @@ export function QuotesView({ requestId, showCalls = false, compact = false }: { 
                     {r.suppliers.map((s) => <td key={s.id} className="px-1.5 py-1.5 text-right">{s.delivery}</td>)}
                   </tr>
                   <tr className="border-t border-line text-[11px] text-muted">
-                    <td className="px-2.5 py-1.5">Udhaar</td>
-                    {r.suppliers.map((s) => <td key={s.id} className="px-1.5 py-1.5 text-right">{s.credit_days ? `${s.credit_days} din` : "Cash"}</td>)}
+                    <td className="px-2.5 py-1.5">Credit</td>
+                    {r.suppliers.map((s) => <td key={s.id} className="px-1.5 py-1.5 text-right">{s.credit_days ? `${s.credit_days} days` : "Cash"}</td>)}
                   </tr>
                 </>
               ) : null}
@@ -77,19 +77,19 @@ export function QuotesView({ requestId, showCalls = false, compact = false }: { 
           </table>
           <div className="flex items-center justify-between border-t border-line bg-ok-soft/60 px-3 py-2">
             <div className="text-xs text-muted">Best total <span className="tabular font-bold text-ink">{inr(r.best_total_paise)}</span></div>
-            {r.savings_paise > 0 ? <div className="text-xs font-bold text-ok">{inr(r.savings_paise)} bachat</div> : null}
+            {r.savings_paise > 0 ? <div className="text-xs font-bold text-ok">{inr(r.savings_paise)} saved</div> : null}
           </div>
         </div>
       ) : null}
       {r && data.status === "done" && !orders ? (
         <div className="flex gap-2">
-          <Button size="sm" onClick={() => order()} disabled={busy}>Best rate pe order</Button>
+          <Button size="sm" onClick={() => order()} disabled={busy}>Order at best rates</Button>
           {r.suppliers.filter((s) => s.is_regular).map((s) => (
-            <Button key={s.id} size="sm" variant="outline" onClick={() => order(s.id)} disabled={busy}>Sab {s.name.split(" ")[0]} se</Button>
+            <Button key={s.id} size="sm" variant="outline" onClick={() => order(s.id)} disabled={busy}>All from {s.name.split(" ")[0]}</Button>
           ))}
         </div>
       ) : null}
-      {data.status === "ordered" && !orders ? <div className="text-xs font-semibold text-ok">Order ho gaya</div> : null}
+      {data.status === "ordered" && !orders ? <div className="text-xs font-semibold text-ok">Order placed</div> : null}
       {orders ? <OrderLinks orders={orders} /> : null}
     </div>
   );

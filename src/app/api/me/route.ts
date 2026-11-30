@@ -4,10 +4,11 @@ import { realCallsConfigured } from "@/lib/calls";
 import { emailConfigured } from "@/lib/email";
 import { clockOffsetDays, now } from "@/lib/clock";
 import { route } from "@/lib/route";
+import { merchantUpi } from "@/lib/bills";
 
 export const GET = route("user", async (_req, _ctx, user) => ({
   user,
-  shop: { name: getSetting("shop_name"), upi: getSetting("merchant_upi"), city: getSetting("shop_city") },
+  shop: { name: getSetting("shop_name"), upi: merchantUpi(), city: getSetting("shop_city") },
   features: {
     ai: aiConfigured(),
     real_customer_calls: realCallsConfigured("customer"),

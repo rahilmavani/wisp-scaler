@@ -4,7 +4,7 @@ import { PhoneFrame } from "@/components/phone-frame";
 
 export const metadata: Metadata = {
   title: "Hisaab Bolo",
-  description: "A voice helper for small shop owners: bills, udhaar, reminder calls and supplier rates, all by speaking.",
+  description: "A voice helper for small shop owners: bills, credit, reminder calls and supplier rates, all by speaking.",
 };
 
 export const viewport: Viewport = {

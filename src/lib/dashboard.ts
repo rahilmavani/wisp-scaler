@@ -56,7 +56,7 @@ export function alerts(): Alert[] {
     const avg = past.reduce((a, b) => a + b, 0) / past.length;
     if (avg > 0 && todaySoFar < avg * 0.8) {
       const pct = Math.round((1 - todaySoFar / avg) * 100);
-      out.push({ kind: "slow_day", text: `Aaj ab tak ki sale pichhle ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][istWeekday(nowMs)]}s se ${pct}% kam hai.` });
+      out.push({ kind: "slow_day", text: `Sales so far today are ${pct}% below recent ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][istWeekday(nowMs)]}s.` });
     }
   }
   // Regulars who stopped coming: paid at least 12 times in the 60 days before, nothing in the last 7.
@@ -66,10 +66,10 @@ export function alerts(): Alert[] {
     istDayStart(t - 67), istDayStart(t - 6),
   );
   for (const q of quiet) {
-    out.push({ kind: "gone_quiet", text: `${q.name} roz aate the, ${t - istDay(q.last)} din se nahi aaye.`, customer_id: q.id });
+    out.push({ kind: "gone_quiet", text: `${q.name} came daily but hasn't visited in ${t - istDay(q.last)} days.`, customer_id: q.id });
   }
   for (const p of promisedToday()) {
-    out.push({ kind: "promise", text: `${p.name} ne aaj pay karne ka promise kiya tha.`, customer_id: p.customer_id });
+    out.push({ kind: "promise", text: `${p.name} promised to pay today.`, customer_id: p.customer_id });
   }
   return out;
 }

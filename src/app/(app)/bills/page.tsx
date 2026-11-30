@@ -10,7 +10,7 @@ import { fmtDate } from "@/lib/time";
 import type { BillListRow } from "@/lib/bills";
 import { Button, Card, Empty, PageHeader, Spinner, StatusBadge } from "@/components/ui";
 
-const FILTERS = [["all", "Sab"], ["pending", "Pending"], ["overdue", "Overdue"], ["paid", "Paid"], ["cancelled", "Cancelled"]] as const;
+const FILTERS = [["all", "All"], ["pending", "Pending"], ["overdue", "Overdue"], ["paid", "Paid"], ["cancelled", "Cancelled"]] as const;
 
 export default function BillsPage() {
   const [status, setStatus] = useState<string>("all");
@@ -19,14 +19,14 @@ export default function BillsPage() {
   return (
     <div>
       <PageHeader title="Bills" sub={data ? `${unpaid.length} unpaid · ${inr(unpaid.reduce((s, b) => s + b.total_paise, 0))}` : undefined}
-        right={<Link href="/bills/new"><Button size="sm" variant="soft"><Plus size={15} /> Naya bill</Button></Link>} />
+        right={<Link href="/bills/new"><Button size="sm" variant="soft"><Plus size={15} /> New bill</Button></Link>} />
       <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2 pt-3">
         {FILTERS.map(([v, l]) => (
           <button key={v} onClick={() => setStatus(v)} className={clsx("shrink-0 rounded-full px-3 py-1 text-xs font-semibold", status === v ? "bg-brand text-white" : "bg-paper text-muted")}>{l}</button>
         ))}
       </div>
       <div className="px-4">
-        {!data ? <Spinner /> : data.bills.length === 0 ? <Empty>Koi bill nahi.</Empty> : (
+        {!data ? <Spinner /> : data.bills.length === 0 ? <Empty>No bills.</Empty> : (
           <Card className="!p-0">
             {data.bills.map((b) => (
               <Link key={b.id} href={`/bills/${b.id}`} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
@@ -35,7 +35,7 @@ export default function BillsPage() {
                   <div className="text-[11px] text-muted">
                     {b.number} · {fmtDate(b.created_at)}
                     {b.status !== "paid" && b.due_date ? ` · due ${fmtDate(b.due_date)}` : ""}
-                    {b.last_call === "will_pay" ? " · call pe promise" : ""}
+                    {b.last_call === "will_pay" ? " · promised on call" : ""}
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1">

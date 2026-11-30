@@ -88,11 +88,11 @@ const CUSTOMERS: CustomerSeed[] = [
 ];
 
 const LABELS: { max: number; options: [string, string][] }[] = [
-  { max: 60, options: [["Doodh", "Dairy"], ["Bread aur anda", "Breakfast"], ["Chai aur biscuit", "Snacks"], ["Maachis aur namak", "Household"], ["Parle-G", "Snacks"]] },
-  { max: 200, options: [["Doodh aur bread", "Dairy"], ["Maggi aur biscuit", "Snacks"], ["Sabun aur surf", "Household"], ["Anda aur bread", "Breakfast"], ["Haldi aur mirch", "Spices"]] },
-  { max: 800, options: [["Atta aur dal", "Staples"], ["Chawal aur tel", "Staples"], ["Rashan ka saaman", "Staples"], ["Cheeni aur chai patti", "Staples"], ["Tel aur masale", "Staples"]] },
-  { max: 3000, options: [["Hafte ka rashan", "Monthly ration"], ["Atta, chawal, dal", "Monthly ration"], ["Ghar ka saaman", "Monthly ration"]] },
-  { max: Infinity, options: [["Mahine ka saaman", "Bulk order"], ["Thok order", "Bulk order"]] },
+  { max: 60, options: [["Milk", "Dairy"], ["Bread and eggs", "Breakfast"], ["Tea and biscuits", "Snacks"], ["Matches and salt", "Household"], ["Parle-G", "Snacks"]] },
+  { max: 200, options: [["Milk and bread", "Dairy"], ["Maggi and biscuits", "Snacks"], ["Soap and detergent", "Household"], ["Eggs and bread", "Breakfast"], ["Turmeric and chilli", "Spices"]] },
+  { max: 800, options: [["Atta and dal", "Staples"], ["Rice and oil", "Staples"], ["Groceries", "Staples"], ["Sugar and tea", "Staples"], ["Oil and spices", "Staples"]] },
+  { max: 3000, options: [["Weekly groceries", "Monthly ration"], ["Atta, rice, dal", "Monthly ration"], ["Household items", "Monthly ration"]] },
+  { max: Infinity, options: [["Monthly groceries", "Bulk order"], ["Wholesale order", "Bulk order"]] },
 ];
 
 function label(rupees: number, r: () => number): [string, string] {
@@ -117,10 +117,10 @@ export function seed(conn: DatabaseSync): void {
       shop_name: "Gupta General Store",
       shop_phone: "9820012345",
       shop_city: "Pune",
-      merchant_upi: process.env.MERCHANT_UPI_ID || "guptastore@upi",
+      merchant_upi: process.env.MERCHANT_UPI_ID || "kushbang123@oksbi",
       staff_udhaar_limit_paise: "100000",
       call_start_hour: "9",
-      call_end_hour: "21",
+      call_end_hour: "23",
       clock_offset_ms: "0",
       seeded_at: String(nowMs),
     };
@@ -138,15 +138,15 @@ export function seed(conn: DatabaseSync): void {
     // Each supplier is cheapest on some items, so comparing quotes is worth it.
     const agarwal = ins(
       "insert into suppliers (name, phone, is_regular, price_factor, delivery, credit_days, item_bias) values (?, ?, 1, 1.0, ?, 15, ?)",
-      "Agarwal Traders", "9822001100", "Kal subah", JSON.stringify({ Chawal: 0.95, Atta: 0.97, Cheeni: 0.99 }),
+      "Agarwal Traders", "9822001100", "Tomorrow morning", JSON.stringify({ Chawal: 0.95, Atta: 0.97, Cheeni: 0.99 }),
     );
     const mehta = ins(
       "insert into suppliers (name, phone, is_regular, price_factor, delivery, credit_days, item_bias) values (?, ?, 0, 1.02, ?, 0, ?)",
-      "Mehta Wholesale", "9822002200", "Aaj shaam", JSON.stringify({ "Fortune tel": 0.9, "Toor dal": 0.95, Surf: 0.96 }),
+      "Mehta Wholesale", "9822002200", "Today evening", JSON.stringify({ "Fortune tel": 0.9, "Toor dal": 0.95, Surf: 0.96 }),
     );
     ins(
       "insert into suppliers (name, phone, is_regular, price_factor, delivery, credit_days, item_bias) values (?, ?, 0, 1.03, ?, 7, ?)",
-      "Gupta Distributors", "9822003300", "2 din mein", JSON.stringify({ Maggi: 0.9, "Parle-G": 0.93, "Good Day": 0.92 }),
+      "Gupta Distributors", "9822003300", "In 2 days", JSON.stringify({ Maggi: 0.9, "Parle-G": 0.93, "Good Day": 0.92 }),
     );
 
     // Customers and 90 days of payments.
@@ -192,21 +192,21 @@ export function seed(conn: DatabaseSync): void {
     const led = (name: string, kind: "udhaar" | "payment", rupees: number, daysAgo: number, note: string, by = 1) =>
       ins("insert into ledger (customer_id, kind, amount_paise, note, created_by, created_at) values (?, ?, ?, ?, ?, ?)",
         ids[name], kind, rupees * 100, note, by, at(daysAgo, 18));
-    led("Ramesh Sharma", "udhaar", 600, 45, "Rashan");
-    led("Ramesh Sharma", "payment", 600, 38, "UPI se diye");
-    led("Ramesh Sharma", "udhaar", 450, 18, "Atta, dal, tel");
-    led("Ramesh Sharma", "udhaar", 500, 12, "Hafte ka saaman", 2);
-    led("Ramesh Sharma", "udhaar", 300, 5, "Doodh aur bread ka hisaab", 3);
-    led("Ramesh Patel", "udhaar", 300, 6, "Chawal");
-    led("Sunita Rao", "udhaar", 800, 22, "Mahine ka saaman");
-    led("Suresh Yadav", "udhaar", 420, 9, "Tel aur cheeni", 2);
-    led("Pooja Iyer", "udhaar", 150, 3, "Doodh");
-    led("Dinesh Pillai", "udhaar", 1000, 30, "Rashan");
+    led("Ramesh Sharma", "udhaar", 600, 45, "Groceries");
+    led("Ramesh Sharma", "payment", 600, 38, "Paid by UPI");
+    led("Ramesh Sharma", "udhaar", 450, 18, "Atta, dal, oil");
+    led("Ramesh Sharma", "udhaar", 500, 12, "Weekly groceries", 2);
+    led("Ramesh Sharma", "udhaar", 300, 5, "Milk and bread", 3);
+    led("Ramesh Patel", "udhaar", 300, 6, "Rice");
+    led("Sunita Rao", "udhaar", 800, 22, "Monthly groceries");
+    led("Suresh Yadav", "udhaar", 420, 9, "Oil and sugar", 2);
+    led("Pooja Iyer", "udhaar", 150, 3, "Milk");
+    led("Dinesh Pillai", "udhaar", 1000, 30, "Groceries");
     led("Dinesh Pillai", "payment", 1000, 21, "Cash");
-    led("Meera Bhat", "udhaar", 260, 11, "Sabun, surf");
+    led("Meera Bhat", "udhaar", 260, 11, "Soap, detergent");
     conn.prepare("update customers set credit_limit_paise = ? where id = ?").run(150000, ids["Ramesh Sharma"]);
     conn.prepare("update customers set credit_limit_paise = ? where id = ?").run(100000, ids["Suresh Yadav"]);
-    conn.prepare("update customers set notes = ? where id = ?").run("Har mahine 5 tareekh ko bill. Accounts wale Mr. Desai se baat karo.", ids["Hotel Shree Krishna"]);
+    conn.prepare("update customers set notes = ? where id = ?").run("Bill on the 5th of every month. Talk to Mr. Desai in accounts.", ids["Hotel Shree Krishna"]);
 
     // Bills.
     let billNo = 101;
@@ -236,14 +236,14 @@ export function seed(conn: DatabaseSync): void {
       );
       const ev = (when: number, kind: string, text: string) =>
         ins("insert into bill_events (bill_id, at, kind, text) values (?, ?, ?, ?)", id, Math.round(when), kind, text);
-      ev(created, "created", "Bill bana");
-      ev(created + 60_000, "sent", `Bill ${opts.sentVia === "email" ? "email" : "WhatsApp"} pe bheja`);
+      ev(created, "created", "Bill created");
+      ev(created + 60_000, "sent", `Bill sent ${opts.sentVia === "email" ? "by email" : "on WhatsApp"}`);
       if (status === "paid" && paidAt) {
         pay(ids[name], (subtotal + gst) / 100, paidAt, "upi_link", ["Bill " + number, "Bill payment"], id);
         ev(paidAt, "paid", "UPI se paid · auto-matched");
       }
-      if (status === "overdue") ev(due + (3 + 1) * DAY, "overdue", "Due date nikal gayi, reminder bheja");
-      if (status === "cancelled") ev(created + DAY, "cancelled", "Bill cancel kiya");
+      if (status === "overdue") ev(due + (3 + 1) * DAY, "overdue", "Past due date. Sent a reminder.");
+      if (status === "cancelled") ev(created + DAY, "cancelled", "Bill cancelled");
       return id;
     };
 
@@ -253,7 +253,7 @@ export function seed(conn: DatabaseSync): void {
       "insert into recurring (customer_id, amount_paise, frequency, day, grace_days, call_remind, created_at) values (?, ?, 'monthly', 5, 3, 1, ?)",
       ids["Hotel Shree Krishna"], 620000, at(80, 10),
     );
-    const hotel = [{ name: "Mahine ka saaman", qty: 1, unit: "", price: 6200 }];
+    const hotel = [{ name: "Monthly groceries", qty: 1, unit: "", price: 6200 }];
     bill("Hotel Shree Krishna", hotel, 63 + (dom - 5), "paid", { recurringId: recur, sentVia: "email", dueIn: 3 });
     bill("Hotel Shree Krishna", hotel, 33 + (dom - 5), "paid", { recurringId: recur, sentVia: "email", dueIn: 3 });
     bill("Priya Caterers", [["Besan", 20], ["Fortune tel", 10], ["Poha", 15]], 26, "paid", { sentVia: "email" });
@@ -271,7 +271,7 @@ export function seed(conn: DatabaseSync): void {
       `insert into calls (kind, customer_id, bill_id, amount_paise, status, outcome, promised_date, summary, transcript, link_sent,
          mode, created_at, ended_at) values ('customer', ?, ?, ?, 'done', 'will_pay', ?, ?, ?, 1, 'demo', ?, ?)`,
       ids["Kavita Joshi"], kavitaBill.id, kavitaBill.total_paise, istDayStart(today),
-      "Kavita ji bhool gayi thi. Aaj tak pay karne ka promise kiya; payment link email pe bheja.",
+      "Kavita had forgotten. Promised to pay by today; payment link sent by email.",
       JSON.stringify([
         { role: "agent", text: "Namaste Kavita ji, main Gupta General Store se bol rahi hoon. Aapka ₹" + kavitaBill.total_paise / 100 + " ka bill baaki hai." },
         { role: "customer", text: "Arre haan, bhool gayi thi. Link bhej do, main parso tak kar dungi." },

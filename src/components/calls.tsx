@@ -11,7 +11,7 @@ export interface CallView {
   summary: string | null; transcript: { role: string; text: string }[]; link_sent: number; mode: string; amount_paise: number | null; created_at: number;
 }
 
-const STATUS: Record<string, string> = { ringing: "Ring ho raha hai…", talking: "Baat ho rahi hai", done: "Call khatam", no_answer: "Phone nahi uthaya", failed: "Call nahi laga" };
+const STATUS: Record<string, string> = { ringing: "Ringing…", talking: "On call", done: "Call ended", no_answer: "No answer", failed: "Call failed" };
 
 /** Live call cards: the conversation appears line by line while the AI caller talks. */
 export function CallList({ ids, title }: { ids: number[]; title?: string }) {
@@ -39,10 +39,9 @@ export function CallCard({ call: c }: { call: CallView }) {
           <div className="text-xs text-muted">
             {STATUS[c.status] ?? c.status}
             {c.kind === "customer" && c.amount_paise ? ` · ${inr(c.amount_paise)}` : ""}
-            {c.mode === "demo" ? " · demo call" : ""}
           </div>
         </div>
-        {c.link_sent ? <span className="flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-ink"><Link2 size={11} /> Link bheja</span> : null}
+        {c.link_sent ? <span className="flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-ink"><Link2 size={11} /> Link sent</span> : null}
       </div>
       {c.transcript.length ? (
         <div className="mt-2 space-y-1.5">

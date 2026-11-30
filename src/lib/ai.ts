@@ -15,7 +15,63 @@ import type { Said } from "./replies";
  */
 
 export function aiConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return Boolean(process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.ANTHROPIC_API_KEY);
+}
+
+/** Which model answers: OpenAI (OPENAI_API_KEY + OPENAI_MODEL), else OpenRouter (OPENROUTER_API_KEY +
+ * OPENROUTER_MODEL), else Anthropic directly. OpenAI and OpenRouter share the chat-completions shape. */
+function compatProvider(): { url: string; key: string; model: string } | null {
+  const e = process.env;
+  if (e.OPENAI_API_KEY) return { url: "https://api.openai.com/v1/chat/completions", key: e.OPENAI_API_KEY, model: e.OPENAI_MODEL || "gpt-5" };
+  if (e.OPENROUTER_API_KEY) return { url: "https://openrouter.ai/api/v1/chat/completions", key: e.OPENROUTER_API_KEY, model: e.OPENROUTER_MODEL || "anthropic/claude-sonnet-5.5" };
+  return null;
+}
+
+/** JSON Schema for strict structured output: every object closed, every key required. */
+function strictSchema(schema: z.ZodType): Record<string, unknown> {
+  const close = (n: unknown): unknown => {
+    if (Array.isArray(n)) return n.map(close);
+    if (!n || typeof n !== "object") return n;
+    const o = Object.fromEntries(Object.entries(n).filter(([k]) => k !== "$schema").map(([k, v]) => [k, close(v)]));
+    if (o.type === "object" && o.properties) {
+      o.additionalProperties = false;
+      o.required = Object.keys(o.properties as object);
+    }
+    return o;
+  };
+  return close(z.toJSONSchema(schema)) as Record<string, unknown>;
+}
+
+async function structured<T>(model: string, system: string, user: string, schema: z.ZodType<T>, name: string): Promise<T | null> {
+  const p = compatProvider();
+  if (p) {
+    const openai = p.url.includes("api.openai.com");
+    const res = await fetch(p.url, {
+      method: "POST",
+      signal: AbortSignal.timeout(20_000),
+      headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json", "X-Title": "Hisaab Bolo" },
+      body: JSON.stringify({
+        model: p.model,
+        ...(openai ? { reasoning_effort: "low" } : { max_tokens: 1024, reasoning: { effort: "low" } }),
+        messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        response_format: { type: "json_schema", json_schema: { name, strict: true, schema: strictSchema(schema) } },
+      }),
+    });
+    if (!res.ok) throw new Error(`${openai ? "OpenAI" : "OpenRouter"} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const text = body.choices?.[0]?.message?.content ?? "";
+    const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+    const parsed = schema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  }
+  const res = await anthropic().messages.parse({
+    model,
+    max_tokens: 1024,
+    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: user }],
+    output_config: { format: zodOutputFormat(schema), effort: "low" },
+  });
+  return (res.parsed_output as T | null) ?? null;
 }
 
 const PRIMARY = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -96,16 +152,10 @@ Customers: ${customers.map((c) => c.name).join(", ")}.`;
 export async function parseWithClaude(text: string, context: string | null): Promise<{ intent: Intent; lang: Lang } | null> {
   if (!aiConfigured()) return null;
   const user = context ? `The app just asked: "${context}"\nOwner said: ${text}` : `Owner said: ${text}`;
-  for (const model of [PRIMARY, RETRY]) {
+  const models = compatProvider() ? ["compat", "compat"] : [PRIMARY, RETRY];
+  for (const model of models) {
     try {
-      const res = await anthropic().messages.parse({
-        model,
-        max_tokens: 1024,
-        system: [{ type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } }],
-        messages: [{ role: "user", content: user }],
-        output_config: { format: zodOutputFormat(IntentSchema), effort: "low" },
-      });
-      const out = res.parsed_output;
+      const out = await structured(model, systemPrompt(), user, IntentSchema, "intent");
       if (!out) continue;
       const { lang, ...rest } = out;
       return { intent: rest as Intent, lang: lang as Lang };
@@ -114,7 +164,7 @@ export async function parseWithClaude(text: string, context: string | null): Pro
         console.error("Claude key rejected; using the built-in parser");
         return null;
       }
-      console.error(`Claude parse failed on ${model}`, e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);
+      console.error(`Claude parse failed on ${model}`, e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : (e as Error).message);
     }
   }
   return null;
@@ -130,14 +180,9 @@ function digits(s: string): string[] {
 export async function translateReply(said: Said, lang: Lang): Promise<Said | null> {
   if (!aiConfigured() || lang === "hi" || lang === "en") return null;
   try {
-    const res = await anthropic().messages.parse({
-      model: PRIMARY,
-      max_tokens: 1024,
-      system: "Translate a short reply from a shop assistant app into the requested Indian language, in that language's own script. Keep every number, ₹ amount, date and person or item name exactly as given (names may stay in Roman letters). Keep it short and natural for a shop owner. display and speech should be the same sentence.",
-      messages: [{ role: "user", content: `Language: ${LANG_NAMES[lang]}\nReply (Hinglish): ${said.display}` }],
-      output_config: { format: zodOutputFormat(TranslationSchema), effort: "low" },
-    });
-    const out = res.parsed_output;
+    const out = await structured(PRIMARY,
+      "Translate a short reply from a shop assistant app into the requested Indian language, in that language's own script. Keep every number, ₹ amount, date and person or item name exactly as given (names may stay in Roman letters). Keep it short and natural for a shop owner. display and speech should be the same sentence.",
+      `Language: ${LANG_NAMES[lang]}\nReply (Hinglish): ${said.display}`, TranslationSchema, "translation");
     if (!out) return null;
     const ok = JSON.stringify(digits(out.display)) === JSON.stringify(digits(said.display));
     if (!ok) {
@@ -146,7 +191,7 @@ export async function translateReply(said: Said, lang: Lang): Promise<Said | nul
     }
     return out;
   } catch (e) {
-    console.error("translate failed", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);
+    console.error("translate failed", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : (e as Error).message);
     return null;
   }
 }

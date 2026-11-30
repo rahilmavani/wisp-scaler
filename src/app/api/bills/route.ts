@@ -14,6 +14,6 @@ export const POST = route("user", async (req, _ctx, user) => {
     const price = i.price_rupees != null ? Math.round(i.price_rupees * 100) : it?.price_paise ?? 0;
     return { name: it?.name ?? i.name, qty: i.qty, unit: it?.unit ?? "", price_paise: price, total_paise: Math.round(price * i.qty) };
   });
-  if (!items.length) return Response.json({ error: "Kam se kam ek item chahiye" }, { status: 400 });
+  if (!items.length) return Response.json({ error: "Add at least one item" }, { status: 400 });
   return { bill: createBill({ customerId: b.customer_id ?? null, items, gstNumber: b.gst_number || null, dueDays: b.due_days ?? 7, userId: user!.id }) };
 });

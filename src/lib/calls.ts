@@ -4,7 +4,8 @@ import { all, getSetting, one, run } from "./db";
 import { now, today } from "./clock";
 import { emit } from "./events";
 import { customerDue, getCustomer } from "./customers";
-import { baseUrl, customerPayLink } from "./bills";
+import { baseUrl, customerPayLink, merchantUpi, upiUri } from "./bills";
+import { emailConfigured, emailFor, paymentEmailHtml, qrAttachment, sendEmail } from "./email";
 import { inr } from "./money";
 import { istDayStart, istHour, istWeekday, fmtDate } from "./time";
 
@@ -79,7 +80,7 @@ async function placeSarvamCall(appId: string, to: string, variables: Record<stri
 }
 
 export function webhookSecret(): string {
-  return process.env.CALL_WEBHOOK_SECRET || "hisaab-bolo-call-webhook";
+  return process.env.CALL_WEBHOOK_SECRET || process.env.SARVAM_WEBHOOK_SECRET || "hisaab-bolo-call-webhook";
 }
 
 export function getCall(id: number): (Omit<CallRow, "transcript"> & { transcript: Line[]; name: string | null }) | null {
@@ -124,12 +125,15 @@ function finish(id: number, patch: { status: string; outcome?: string | null; pr
 
 export async function callCustomer(customerId: number, opts: { billId?: number | null } = {}): Promise<number> {
   const c = getCustomer(customerId);
-  if (!c) throw new Error("Customer nahi mila");
+  if (!c) throw new Error("Customer not found");
   const due = customerDue(customerId);
   const amount = opts.billId
     ? one<{ total_paise: number }>("select total_paise from bills where id = ?", opts.billId)?.total_paise ?? 0
     : due?.total_paise ?? 0;
-  const real = realCallsConfigured("customer");
+  // Every real call rings the same test phone, so while one real call is live the others in a batch
+  // ("sabko yaad dila do") play as on-screen demo calls instead of ringing it again.
+  const busy = one<{ n: number }>("select count(*) as n from calls where mode = 'real' and status in ('ringing','talking') and created_at > ?", now() - 10 * 60_000)!.n > 0;
+  const real = realCallsConfigured("customer") && !busy;
   const token = "ct_" + crypto.randomBytes(12).toString("base64url");
   const { id } = run(
     `insert into calls (kind, customer_id, bill_id, amount_paise, status, mode, call_token, created_at)
@@ -141,19 +145,27 @@ export async function callCustomer(customerId: number, opts: { billId?: number |
   if (real) {
     const to = deliveredTo(c.name, c.phone);
     if (!to) {
-      finish(id, { status: "failed", summary: "Phone number nahi hai" });
+      finish(id, { status: "failed", summary: "No phone number" });
       return id;
     }
-    const link = customerPayLink(customerId);
+    const bill = opts.billId ? one<{ number: string; due_date: number | null; created_at: number }>("select number, due_date, created_at from bills where id = ?", opts.billId) : undefined;
+    const days = due?.oldest_days ?? 0;
+    const dueOn = bill?.due_date ?? now() - days * 86_400_000;
+    const email = emailConfigured() ? emailFor(c.email) : null;
     try {
+      // The same variables as the Sarvam reminder agent (docs/CALLS.md).
       const attempt = await placeSarvamCall(process.env.SARVAM_APP_ID!, to, {
-        customer_name: `${c.name.split(" ")[0]} ji`,
+        customer_name: salutation(c.name),
         merchant_name: getSetting("shop_name"),
-        amount: `${Math.round(amount / 100)} rupees`,
-        days_overdue: String(due?.oldest_days ?? 0),
-        payment_link: link.url,
+        invoice_number: bill?.number ?? "khata",
+        amount: spokenAmount(amount),
+        due_date: fmtDate(dueOn),
+        days_overdue: String(days),
+        reminder_kind: days > 0 ? "overdue" : "upcoming",
+        email_on_file: email ? "yes" : "no",
+        email_hint: email ? maskEmail(c.email || email) : "",
         call_token: token,
-      }, { call_id: String(id), kind: "customer" });
+}, { call_id: String(id), kind: "customer" });
       run("update calls set attempt_id = ? where id = ?", attempt, id);
     } catch (e) {
       finish(id, { status: "failed", summary: (e as Error).message.slice(0, 200) });
@@ -162,6 +174,21 @@ export async function callCustomer(customerId: number, opts: { billId?: number |
   }
   runDemoCustomerCall(id, c.id, c.name, amount, due?.oldest_days ?? 0);
   return id;
+}
+
+const NOT_A_NAME = new Set(["hotel", "shree", "shri", "sri", "om", "the", "new", "cafe", "restaurant", "mr", "mrs", "ms", "dr"]);
+function salutation(name: string): string {
+  const w = name.trim().split(/\s+/);
+  return NOT_A_NAME.has(w[0].toLowerCase().replace(".", "")) && w.length > 1 ? name : `${w[0]} ji`;
+}
+
+function spokenAmount(paise: number): string {
+  return `${inr(Math.round(paise / 100) * 100).replace("₹", "")} rupees`;
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  return domain ? `${local[0]}${"*".repeat(Math.max(local.length - 1, 1))}@${domain}` : email;
 }
 
 function nextWeekday(target: number): number {
@@ -185,12 +212,12 @@ function runDemoCustomerCall(id: number, customerId: number, name: string, amoun
     const fri = nextWeekday(5);
     script.push({ role: "customer", text: "Haan haan, yaad hai. Is hafte thoda tight hai, Friday ko de dunga." });
     script.push({ role: "agent", text: `Theek hai ${first}, maine ${fmtDate(fri)} (Friday) note kar liya hai. Dhanyavaad!` });
-    outcome = { status: "done", outcome: "will_pay", promised_date: fri, summary: `${first} ne Friday (${fmtDate(fri)}) ko ${amt} dene ka promise kiya.` };
+    outcome = { status: "done", outcome: "will_pay", promised_date: fri, summary: `${name} promised to pay ${amt} on Friday (${fmtDate(fri)}).` };
   } else if (style === "link") {
     script.push({ role: "customer", text: "Arre, bhool gayi thi. Link bhej do, abhi UPI se kar deti hoon." });
-    script.push({ role: "agent", text: "Ji, payment link WhatsApp pe bhej diya hai. Koi bhi UPI app se pay kar sakti hain." });
+    script.push({ role: "agent", text: "Ji, payment link aur QR aapke email pe bhej diya hai. Koi bhi UPI app se pay kar sakti hain." });
     script.push({ role: "customer", text: "Mil gaya, thank you." });
-    outcome = { status: "done", outcome: "will_pay", promised_date: istDayStart(today()), summary: `${first} ne aaj hi pay karne ko kaha. Payment link bhej diya.`, link_sent: true };
+    outcome = { status: "done", outcome: "will_pay", promised_date: istDayStart(today()), summary: `${name} will pay today. Payment link sent.`, link_sent: true };
   } else if (style === "later") {
     const d = istDayStart(today() + 3);
     script.push({ role: "customer", text: "Abhi bahar hoon, teen din mein dukaan aake de dunga." });
@@ -198,7 +225,7 @@ function runDemoCustomerCall(id: number, customerId: number, name: string, amoun
     outcome = { status: "done", outcome: "will_pay", promised_date: d, summary: `${first} ne ${fmtDate(d)} tak dukaan aake dene ko kaha.` };
   } else {
     script.length = 0;
-    outcome = { status: "no_answer", outcome: "no_answer", summary: "Phone nahi uthaya. 3 ghante baad phir try kar sakte hain." };
+    outcome = { status: "no_answer", outcome: "no_answer", summary: "No answer. Try again in 3 hours." };
   }
   let delay = 1800;
   for (const line of script) {
@@ -206,7 +233,7 @@ function runDemoCustomerCall(id: number, customerId: number, name: string, amoun
     delay += 1600 + line.text.length * 25;
   }
   setTimeout(() => {
-    if (outcome.link_sent) customerPayLink(customerId);
+    if (outcome.link_sent) void emailPayLink(customerId).catch((e) => console.error("demo link email failed", (e as Error).message));
     finish(id, outcome);
   }, delay + 600);
 }
@@ -232,7 +259,7 @@ export async function recordSarvamOutcome(payload: Record<string, unknown>): Pro
   const promised = parseDate(vars.promised_date);
   finish(call.id, {
     status, outcome: vars.outcome || (status === "done" ? "no_commitment" : "no_answer"),
-    promised_date: promised, summary: vars.summary || (status === "done" ? "Call ho gaya" : "Phone nahi uthaya"),
+    promised_date: promised, summary: vars.summary || (status === "done" ? "Call completed" : "No answer"),
     link_sent: Boolean(call.link_sent),
   });
   return { result: "recorded" };
@@ -245,16 +272,43 @@ function parseDate(v: string | undefined): number | null {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - 5.5 * 3600_000;
 }
 
-/** The voice agent's mid-call tool: the customer wants the payment link now. */
-export function sendLinkDuringCall(token: string): { sent: boolean; message: string } {
+/** Email a customer their payment link and UPI QR for everything they owe. */
+export async function emailPayLink(customerId: number): Promise<string | null> {
+  const c = getCustomer(customerId);
+  const to = emailFor(c?.email);
+  if (!c || !to || !emailConfigured()) return null;
+  const link = customerPayLink(customerId);
+  const shop = getSetting("shop_name");
+  const html = paymentEmailHtml({
+    to: c.email || c.name, heading: `${inr(link.amount_paise)} due to ${shop}`,
+    lead: `Hi ${c.name.split(" ")[0]}, you have a pending balance at ${shop}. Pay in one tap or scan:`,
+    payUrl: link.url, amount: inr(link.amount_paise), upiId: merchantUpi(),
+    rows: [{ name: "Balance due (credit + unpaid bills)", amount: inr(link.amount_paise) }],
+    footer: `Sent by ${shop} via Hisaab Bolo`,
+  });
+  await sendEmail(to, `${inr(link.amount_paise)} due to ${shop}`, html, [await qrAttachment(upiUri(link.amount_paise, "Baaki payment"))]);
+  return to;
+}
+
+/** The voice agent's mid-call tool: the customer wants the payment link now. It goes by email
+ * (link + UPI QR), once per call; the reply is what the agent says. */
+export async function sendLinkDuringCall(token: string): Promise<{ sent: boolean; message: string }> {
   const call = one<CallRow>("select * from calls where call_token = ?", token);
   if (!call || !call.customer_id || now() - call.created_at > 30 * 60_000) {
-    return { sent: false, message: "Abhi link nahi bhej pa rahe, dukaan se aapko link mil jayega." };
+    return { sent: false, message: "I can't send the link from here right now; the shop will share it with you." };
   }
-  const link = customerPayLink(call.customer_id);
-  run("update calls set link_sent = 1 where id = ?", call.id);
-  emit({ type: "call", id: call.id, status: call.status });
-  return { sent: true, message: `Payment link ready hai: ${link.url}. Dukaan aapko WhatsApp pe bhej degi.` };
+  const c = getCustomer(call.customer_id);
+  if (call.link_sent) return { sent: true, message: "The payment link is already in your email." };
+  try {
+    const to = await emailPayLink(call.customer_id);
+    if (!to) return { sent: false, message: "There's no email on file, so the shop will share the payment link with you on WhatsApp." };
+    run("update calls set link_sent = 1 where id = ?", call.id);
+    emit({ type: "call", id: call.id, status: call.status });
+    return { sent: true, message: `Done: the payment link and UPI QR are in your email (${maskEmail(c?.email || to)}). You can pay with any UPI app.` };
+  } catch (e) {
+    console.error("send-link email failed", (e as Error).message);
+    return { sent: false, message: "The email didn't go through just now; the shop will share the link with you." };
+  }
 }
 
 export function recentCalls(limit = 20) {
@@ -263,6 +317,6 @@ export function recentCalls(limit = 20) {
 
 export function staleDemoCalls(): void {
   // A server restart mid-call leaves demo calls "ringing" forever; close them.
-  run("update calls set status = 'failed', summary = 'Call beech mein ruk gaya' where mode = 'demo' and status in ('ringing','talking') and created_at < ?", now() - 5 * 60_000);
+  run("update calls set status = 'failed', summary = 'Call dropped' where mode = 'demo' and status in ('ringing','talking') and created_at < ?", now() - 5 * 60_000);
 }
 
